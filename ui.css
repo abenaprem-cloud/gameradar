@@ -465,3 +465,33 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 main.browse-mode .status{display:none!important}
 main.browse-mode #details:not([hidden]){margin:0 0 15px}
 @media(min-width:781px){main.browse-mode{padding-top:22px}}
+
+/* V6: complete game detail with real, source-provided media */
+#headerStats{min-width:110px}
+#countTime{font-size:17px;font-weight:850;font-variant-numeric:tabular-nums}
+dialog.game-detail{width:min(920px,94vw);padding:24px;max-height:91dvh;background:#151518;border-radius:22px}
+dialog.game-detail #close{position:sticky;top:0;z-index:5;min-height:36px;width:36px;background:#28282e;border-radius:50%;color:#e7e7ec}
+.game-detail .focus{gap:13px;margin:0 40px 18px 0}
+.game-detail .focus h2{font-size:clamp(22px,3vw,34px);font-weight:850;line-height:1.15;letter-spacing:-.7px}
+.game-detail-media{margin:0 0 17px}
+.detail-gallery{border-radius:17px;border:1px solid #333339;overflow:hidden;background:#0d0d10}
+.gallery-stage{aspect-ratio:16/9;display:grid;place-items:center;position:relative;background:#0b0b0e;color:#a6a6af;overflow:hidden}
+.gallery-stage>img{width:100%;height:100%;object-fit:contain}
+.gallery-stage iframe{border:0;width:100%;height:100%}
+.gallery-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 13px;background:#19191d}
+.gallery-controls button{border-radius:50%;width:35px;height:35px;min-height:35px;font-size:23px;padding:0}
+.gallery-count{color:#d2d2da;font-size:12px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gallery-strip{display:flex;align-items:center;gap:8px;overflow-x:auto;padding:9px 13px;background:#151518}
+.gallery-strip button{width:105px;height:63px;flex-shrink:0;padding:2px;overflow:hidden;border-radius:10px;border:2px solid transparent;background:#25252a}
+.gallery-strip button[aria-pressed=true]{border-color:#f1f1f6}
+.gallery-strip img{height:100%;width:100%;object-fit:cover;border-radius:6px}
+.video-thumb{font-size:12px;color:#f5f5f5}.preview-video{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+.preview-video button{border-radius:30px;background:#f4f4f5;color:#111;min-height:48px;padding:10px 20px;font-weight:800}
+.preview-video a,.video-out{color:#e1e1e7;font-size:12px}
+.video-out{position:absolute;bottom:6px;right:9px;background:#111b;padding:4px 8px;border-radius:8px}
+.media-note{display:block;color:#a7a7b0;font-size:11px;margin:8px 0}
+.media-empty{border:1px dashed #3b3b40;border-radius:15px;text-align:center;padding:35px;color:#aaaab1}
+.game-description{margin-top:19px;padding:15px 17px;background:#1d1d21;border:1px solid #303036;border-radius:14px}
+.game-description h3{font-size:17px;font-weight:800;margin-bottom:8px}
+.game-description>div{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;color:#dddde3;font-size:14px;max-height:340px;overflow-y:auto}
+@media(max-width:600px){#headerStats{min-width:77px}#countTime{font-size:14px}dialog.game-detail{padding:14px}.gallery-strip button{width:86px;height:53px}.game-description{padding:12px}}

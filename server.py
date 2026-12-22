@@ -40,27 +40,38 @@ def covers(keys):
                 pass
         return {k:icon_cache[k][1] for k in keys if k in icon_cache and icon_cache[k][1]}
 
-preview_cache={}
-preview_lock=threading.Lock()
-def previews(keys):
-    with preview_lock:
-        t=now()
-        missing=[x for x in keys if preview_cache.get(x,(0,None))[0]<=t]
-        if missing:
-            if len(preview_cache)>12000: preview_cache.clear()
-            for x in missing: preview_cache[x]=(t+600,None)
-            try:
-                url='https://thumbnails.roblox.com/v1/games/multiget/thumbnails?countPerUniverse=1&defaults=true&size=768x432&format=Png&isCircular=false&universeIds='+','.join(map(str,missing))
-                for item in api.fetch(url).get('data',[]):
-                    k=int(item.get('universeId',0))
-                    for thumb in item.get('thumbnails',[]):
-                        image=thumb.get('imageUrl') or ''
-                        if k in missing and re.fullmatch(r'https://[a-zA-Z0-9.-]+\.rbxcdn\.com/[a-zA-Z0-9/_.,%?=&-]+',image):
-                            preview_cache[k]=(t+21600,image)
-                            break
-            except Exception:
-                pass
-        return {k:preview_cache[k][1] for k in keys if k in preview_cache and preview_cache[k][1]}
+def galleries(keys,count=10,defaults=False):
+    """Fetch up to ten public Roblox thumbnails per universe, preserving returned order."""
+    if not keys:return {}
+    url='https://thumbnails.roblox.com/v1/games/multiget/thumbnails?countPerUniverse='+str(count)+'&defaults='+str(defaults).lower()+'&size=768x432&format=Png&isCircular=false&universeIds='+','.join(map(str,keys))
+    result={}
+    for item in api.fetch(url).get('data',[]):
+        k=int(item.get('universeId',0))
+        if k not in keys:continue
+        urls=[]
+        for thumb in item.get('thumbnails',[]):
+            image=thumb.get('imageUrl') or ''
+            if re.fullmatch(r'https://[a-zA-Z0-9.-]+\.rbxcdn\.com/[a-zA-Z0-9/_.,%?=&-]+',image) and image not in urls:
+                urls.append(image)
+        result[k]=urls
+    return result
+
+def game_videos(key):
+    """Approved YouTube preview videos attached by the experience creator."""
+    data=api.fetch('https://games.roblox.com/v2/games/'+str(int(key))+'/media')
+    if not isinstance(data.get('data'),list): raise ValueError('Keine Medienantwort')
+    result=[]
+    for item in data['data']:
+        h=item.get('videoHash') or ''
+        if item.get('approved') is True and item.get('assetType')=='YouTubeVideo' and re.fullmatch(r'[A-Za-z0-9_-]{11}',h) and not any(x['id']==h for x in result):
+            result.append(dict(id=h,title=str(item.get('videoTitle') or 'Roblox-Trailer')[:300]))
+    return result
+
+def default_previews(keys):
+    try:return {k:urls[0] for k,urls in galleries(keys,1,True).items() if urls}
+    except Exception:return {}
+
+def previews(keys):return default_previews(keys)
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*a): pass

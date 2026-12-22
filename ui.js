@@ -270,7 +270,7 @@ el('sync').onclick=async()=>{if(window.GAMERADAR_CLOUD){await load();toast('Letz
 }
 el('modal').onclose=()=>{seq++;searchSeq++}
 el('close').onclick=()=>el('modal').close()
-function modal(s){el('content').innerHTML=s;if(!el('modal').open)el('modal').showModal()}
+function modal(s){el('modal').classList.remove('game-detail');el('content').innerHTML=s;if(!el('modal').open)el('modal').showModal()}
 el('add').onclick=()=>{
  modal('<h2>Spiel verfolgen</h2><p>Roblox-Spiel-URL oder Universe-ID eingeben. Das Spiel wird in deine Watchlist aufgenommen.</p><input id="url" placeholder="https://www.roblox.com/games/…"><button class="primary" id="go">Hinzufügen</button>')
  el('go').onclick=async()=>{if(await post('add',{value:el('url').value}))el('modal').close()}
@@ -290,10 +290,49 @@ $('#regular tbody').onclick=e=>{
 }
 function showGame(g){
  const id=g.id
- modal('<div class="game focus">'+avatar(g)+'<div><small>'+esc(g.genre)+'</small><h2>'+esc(g.name)+'</h2></div></div>'+(g.signal?'<p class="pulse">'+(tabs[ageGroup(g)]||'Wachstum · Alter unbekannt')+' · '+fmt(g.signal.base)+' → '+fmt(g.players)+' Spieler · +'+fmt(g.signal.pct)+' % in ca. '+g.signal.minutes+' Min.</p>':'')+(g.burst?'<p class="fire">Explosion · '+burstLabel(g.burst)+' in '+fmt(g.burst.elapsed)+' Min. · '+date(g.burst.at)+'</p>':'')+'<p>'+fmt(g.players)+' Spieler · Stand '+date(g.seen)+'<br>Erstellt '+date(g.created)+' · Entdeckt '+date(g.first)+'</p><div class="line" id="ranges">'+[6,24,168,720].map(h=>'<button data-h="'+h+'">'+(h>24?h/24+' T':h+' h')+'</button>').join('')+'</div><canvas></canvas><p id="tip"></p><h3>Fortnite · '+fmt(g.hits)+' Titeltreffer</h3>'+islands(g)+'<p><a target="_blank" rel="noreferrer" href="https://www.roblox.com/games/'+g.place+'">Auf Roblox öffnen ↗</a></p><button id="analysisCopy" data-copy-game="'+id+'">Analyse-Prompt kopieren</button>')
+ modal('<div class="game focus">'+avatar(g)+'<div><small>'+esc(g.genre)+'</small><h2>'+esc(g.name)+'</h2></div></div><div id="gameMedia" class="game-detail-media" aria-live="polite"><p>Beschreibung und Medien werden geladen …</p></div>'+(g.signal?'<p class="pulse">'+(tabs[ageGroup(g)]||'Wachstum · Alter unbekannt')+' · '+fmt(g.signal.base)+' → '+fmt(g.players)+' Spieler · +'+fmt(g.signal.pct)+' % in ca. '+g.signal.minutes+' Min.</p>':'')+(g.burst?'<p class="fire">Explosion · '+burstLabel(g.burst)+' in '+fmt(g.burst.elapsed)+' Min. · '+date(g.burst.at)+'</p>':'')+'<p>'+fmt(g.players)+' Spieler · Stand '+date(g.seen)+'<br>Erstellt '+date(g.created)+' · Entdeckt '+date(g.first)+'</p><div class="line" id="ranges">'+[6,24,168,720].map(h=>'<button data-h="'+h+'">'+(h>24?h/24+' T':h+' h')+'</button>').join('')+'</div><canvas></canvas><p id="tip"></p><h3>Fortnite · '+fmt(g.hits)+' Titeltreffer</h3>'+islands(g)+'<p><a target="_blank" rel="noreferrer" href="https://www.roblox.com/games/'+g.place+'">Auf Roblox öffnen ↗</a></p><button id="analysisCopy" data-copy-game="'+id+'">Analyse-Prompt kopieren</button>')
+ el('modal').classList.add('game-detail');loadGameMedia(g,el('gameMedia'))
  el('analysisCopy').onclick=()=>copyBrief(g)
  paintCovers();loadIslands(g,el('islandList'))
  all('#ranges button').forEach(b=>b.onclick=()=>chart(id,b));el('ranges').children[1].click()
+}
+function validRobloxImage(value){return typeof value==='string'&&/^https:\/\/[a-zA-Z0-9.-]+\.rbxcdn\.com\/[a-zA-Z0-9/_.,%?=&-]+$/.test(value)}
+function validVideo(v){return v&&typeof v.id==='string'&&/^[A-Za-z0-9_-]{11}$/.test(v.id)}
+async function loadGameMedia(g,host){
+ if(!host)return
+ let m={}
+ try{const r=await radarFetch('/media/'+g.id);if(r.ok)m=await r.json()}catch{}
+ if(!host.isConnected||!el('modal').open)return
+ let images=Array.isArray(m.images)?[...new Set(m.images.filter(validRobloxImage))]:[]
+ const videos=Array.isArray(m.videos)?m.videos.filter(validVideo):[]
+ if(!images.length){
+  try{const r=await radarFetch('/previews?'+g.id);const v=await r.json();if(validRobloxImage(v[g.id]))images=[v[g.id]]}catch{}
+ }
+ if(!host.isConnected||!el('modal').open)return
+ const slides=[...videos.map(v=>({kind:'video',...v})),...images.map((url,i)=>({kind:'image',url,title:'Thumbnail '+(i+1)}))]
+ const text=m.description===null||m.description===undefined?'Beschreibung noch nicht erfasst.':m.description.trim()?m.description:'Der Entwickler hat keine Beschreibung hinterlegt.'
+ const mediaNote=(!m.videosChecked?'Video noch nicht geprüft.':videos.length?'':'Kein freigegebenes Preview-Video gefunden.')+(!m.imagesChecked&&!images.length?' Bilder werden beim nächsten Scan geladen.':'')
+ host.innerHTML=(slides.length?'<div class="detail-gallery"><div class="gallery-stage"></div><div class="gallery-controls"><button data-media-step="-1" aria-label="Vorheriges Medium">‹</button><span class="gallery-count"></span><button data-media-step="1" aria-label="Nächstes Medium">›</button></div><div class="gallery-strip" aria-label="Medien auswählen">'+slides.map((slide,i)=>'<button data-media-index="'+i+'" aria-pressed="false" aria-label="'+esc(slide.title)+'">'+(slide.kind==='image'?'<img loading="lazy" src="'+esc(slide.url)+'" alt="">':'<span class="video-thumb">▶ Video</span>')+'</button>').join('')+'</div></div>':'<div class="media-empty">Keine Vorschau verfügbar.</div>')+(mediaNote?'<small class="media-note">'+esc(mediaNote)+'</small>':'')+'<section class="game-description"><h3>Beschreibung</h3><div>'+esc(text)+'</div></section>'
+ if(!slides.length)return
+ let selected=0
+ function paint(){
+  const slide=slides[selected],stage=host.querySelector('.gallery-stage')
+  if(slide.kind==='image'){stage.innerHTML='<img src="'+esc(slide.url)+'" alt="'+esc(slide.title)+'" referrerpolicy="no-referrer">';stage.querySelector('img').onerror=()=>{stage.textContent='Dieses Bild ist momentan nicht verfügbar.'}}
+  else stage.innerHTML='<div class="preview-video"><button data-play-video="'+slide.id+'"><span>▶</span> Trailer abspielen</button><a target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/watch?v='+slide.id+'">Auf YouTube öffnen ↗</a></div>'
+  host.querySelector('.gallery-count').textContent=(selected+1)+' / '+slides.length+' · '+slide.title
+  host.querySelectorAll('[data-media-index]').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===selected)))
+  host.querySelector('[data-media-step="-1"]').disabled=selected===0;host.querySelector('[data-media-step="1"]').disabled=selected===slides.length-1
+ }
+ host.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return
+  if(b.dataset.mediaIndex!==undefined){selected=Number(b.dataset.mediaIndex);paint()}
+  else if(b.dataset.mediaStep){selected=Math.min(slides.length-1,Math.max(0,selected+Number(b.dataset.mediaStep)));paint()}
+  else if(b.dataset.playVideo&&validVideo({id:b.dataset.playVideo})){
+   const stage=host.querySelector('.gallery-stage')
+   stage.innerHTML='<iframe title="Offizielles Spielvideo" src="https://www.youtube-nocookie.com/embed/'+b.dataset.playVideo+'?autoplay=1" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><a class="video-out" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/watch?v='+b.dataset.playVideo+'">YouTube ↗</a>'
+  }
+ }
+ paint()
 }
 async function chart(id,b){
  const ticket=++seq
@@ -575,13 +614,15 @@ function scheduledAfter(stamp){
  return Math.floor((stamp-offset)/step)*step+offset+step
 }
 function updateCountdown(){
- const stamp=data?.exportedAt||data?.last
- if(!stamp){el('countTime').textContent='–:–';return}
- const target=scheduledAfter(stamp),left=Math.max(0,Math.ceil(target-Date.now()/1000))
- el('countLabel').textContent=left?'Nächster Scan':'Scan ausstehend'
- el('countTime').textContent=left?String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0'):'…'
+ const now=Date.now()/1000,stamp=data?.exportedAt||data?.last
+ const target=scheduledAfter(now),left=Math.max(0,Math.ceil(target-now))
+ const pending=stamp&&scheduledAfter(stamp)<=now
+ el('countLabel').textContent=pending?'Nächster Versuch':'Nächster Scan'
+ el('countTime').textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0')
  el('countRing').style.setProperty('--progress',Math.max(0,Math.min(1,left/900))*360+'deg')
+ el('headerStats').title=(stamp?'Letzte Veröffentlichung: '+date(stamp)+' · ':'')+'Nächster geplanter Start: '+date(target)+(pending?' · Voriger Scan noch nicht veröffentlicht.':' · GitHub kann Läufe verzögern.')
 }
+
 el('headerStats').onclick=()=>{if(!data)return;if(feedMode){feedMode=false;visual=true;selectTab(0)}const d=el('details');d.hidden=!d.hidden;el('sources').setAttribute('aria-expanded',String(!d.hidden))}
 function updateDock(){
  const active=feedMode?'navFeed':watch?'navWatch':visual&&tab===0?'navHome':''
@@ -636,7 +677,7 @@ el('discovery').onclick=e=>{const b=e.target.closest('button');if(!b)return
  if(b.dataset.discoverGame){const g=data.rows.find(x=>x.id===+b.dataset.discoverGame);if(g)showGame(g)}
 }
 
-load();setInterval(load,60000);setInterval(updateCountdown,1000)
+updateCountdown();load();setInterval(load,30000);setInterval(updateCountdown,1000)
 
 function islands(g){
  if(g.hits===null)return 'Kein Vergleich verfügbar'

@@ -43,6 +43,39 @@ def collect():
     finally: r.details_with_pause=original
     r.fortnite_cycle()
 
+def update_media(c,keys,t):
+    # Persistent metadata cache; respect throttling and avoid one request per thumbnail.
+    for k in keys:
+        c.execute('insert or ignore into game_media(id) values(?)',(k,))
+    c.commit()
+    cached={x['id']:x for x in c.execute('select * from game_media')}
+    thumb_queue=[k for k in keys if cached[k]['thumb_at']<t-6*3600]
+    thumb_deadline=time.monotonic()+35
+    for i in range(0,min(len(thumb_queue),200),20):
+        if time.monotonic()>thumb_deadline:break
+        batch=thumb_queue[i:i+20]
+        try:
+            values=server.galleries(batch)
+            for k,urls in values.items():
+                c.execute('update game_media set thumbs=?,thumb_at=? where id=?',(json.dumps(urls),t,k))
+            c.commit()
+        except r.api.HTTPError as e:
+            if e.code==429:break
+        except Exception:pass
+    # Prefer new/stale video metadata. Bound additional requests to roughly 25 seconds.
+    queue=sorted((k for k in keys if cached[k]['video_at']<t-24*3600),key=lambda k:cached[k]['video_at'])
+    deadline=time.monotonic()+25
+    for k in queue[:30]:
+        if time.monotonic()>deadline:break
+        try:
+            videos=server.game_videos(k)
+            c.execute('update game_media set videos=?,video_at=? where id=?',(json.dumps(videos),t,k))
+            c.commit()
+        except r.api.HTTPError as e:
+            if e.code==429:break
+        except Exception:pass
+        time.sleep(.15)
+
 def export():
     if OUT.exists(): shutil.rmtree(OUT)
     OUT.mkdir()
@@ -66,6 +99,7 @@ def export():
             for tag in set(r.terms(g['name'])): members[tag].append({k:g.get(k) for k in ('id','place','name','players','seen')})
         for values in members.values(): values.sort(key=lambda g:-(g['players'] if g['players'] is not None else -1))
         dump('members',members)
+        c.execute('''delete from points where t<? and id in (select g.id from games g where g.players<? and g.watch=0 and not exists(select 1 from priority p where p.id=g.id and p.until>?)) and not exists(select 1 from games g where g.id=points.id and g.first=points.t)''',(t-2*86400,r.TRACK_MIN,t))
         history=[defaultdict(list) for _ in range(64)]
         # Preserve sampling gaps and exact points for seven days, one recorded point/hour before that.
         last={}
@@ -95,11 +129,29 @@ def export():
         ]
         preview_keys=list(dict.fromkeys(g['id'] for shelf in shelves for g in shelf))[:140]
         keys=list(dict.fromkeys(preview_keys+[g['id'] for g in ranked(current,'score')]+[g['id'] for g in current]))[:250]
-        icons={};previews={}
+        # Covers, gallery and description are separate lazy-loaded JSON, not in every radar row.
+        major_keys=[g['id'] for g in known]
+        media_keys=list(dict.fromkeys(preview_keys+major_keys+keys))
+        icons={}
         if not ARGS.export_only:
             for i in range(0,len(keys),50): icons.update(server.covers(keys[i:i+50]))
-            for i in range(0,len(preview_keys),25): previews.update(server.previews(preview_keys[i:i+25]))
+            update_media(c,media_keys,t)
+        galleries={}
+        for m in c.execute('select * from game_media'):
+            galleries[m['id']]=dict(images=json.loads(m['thumbs']),videos=json.loads(m['videos']),imagesChecked=m['thumb_at'],videosChecked=m['video_at'])
+        previews={k:m['images'][0] for k,m in galleries.items() if m['images']}
+        # Prefer actual uploaded thumbnails; Roblox's default art is a fallback.
+        if not ARGS.export_only:
+            missing=[k for k in preview_keys if k not in previews][:50]
+            for i in range(0,len(missing),25):previews.update(server.default_previews(missing[i:i+25]))
         dump('covers',icons);dump('previews',previews)
+        descriptions={x[0]:x[1] for x in c.execute('select id,description from game_description')}
+        # Shard by ID so opening a detail panel doesn't download every description.
+        media=[{} for _ in range(32)]
+        for k in set(descriptions)|set(galleries):
+            media[k%32][k]={**galleries.get(k,{}),'description':descriptions.get(k)}
+        for i,bucket in enumerate(media):dump('media/'+str(i),bucket)
+        print('Media:',len(descriptions),'descriptions,',sum(bool(m['images']) for m in galleries.values()),'galleries,',sum(bool(m['videos']) for m in galleries.values()),'games with videos')
         print('Export:',len(observed),'gemessen,',len(rol),'zusätzlich Rolimon’s,',len(directory),'Indexeinträge,',len(s['rows']),'Radar-Zeilen')
         # Game records are retained, but old points are pruned. Preserve first sample for new release growth.
         c.execute('delete from points where t<? and not exists(select 1 from games g where g.id=points.id and g.first=points.t)',(t-30*86400,))

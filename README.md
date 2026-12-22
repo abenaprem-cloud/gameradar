@@ -16,3 +16,6 @@ Achte auf die kostenlosen GitHub-Limits. Bei dauerhaft hohem Datenvolumen oder e
 
 ## GameRadar 4 – Haupt-Radar
 Die Oberfläche zeigt standardmäßig Spiele mit mindestens 3.000 gleichzeitigen Spielern. Bekannte Titel ab dieser Grenze erhalten Vorrang im Sammler, vorbehaltlich der Roblox-API-Limits und Laufzeit des Jobs. Neue größere Titel werden über die Quellen gesucht; auch Rolimon’s-Titel ab 3.000 werden schrittweise in Roblox-Universe-IDs aufgelöst. Kleinere Spiele werden weiter entdeckt und stichprobenartig gemessen; bestätigte Wachstumssignale erscheinen im Frühwarnsystem. Der breite Katalog und vorhandene Messhistorien werden nicht gelöscht. Die Watchlist bleibt lokal im Browser.
+
+## GameRadar 6 – Mediendetails und kompaktere Historie
+Der Countdown zeigt sekundengenau den nächsten vorgesehenen Workflow-Termin an; die tatsächliche Veröffentlichung kann später erfolgen. Spielbeschreibungen und bis zu zehn öffentliche Vorschaubilder sowie freigegebene YouTube-Trailer werden schrittweise aus den Roblox-APIs eingesammelt, zwischengespeichert und beim Öffnen einer Spielkarte geladen. Kleinere Spiele werden seltener gemessen. Ihre regulären Verlaufsdaten werden nach zwei Tagen entfernt (Erstmessung und priorisierte Frühwarn-Titel ausgenommen); der Suchkatalog bleibt erhalten.

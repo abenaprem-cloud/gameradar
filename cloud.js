@@ -45,6 +45,7 @@ const radarFetch=(()=>{
    const filtered=search(rows,p.get('q')).filter(g=>g[field]>=now-hours*3600&&g[field]<=now&&g.players>=lo&&g.players<=hi&&(!p.get('genre')||g.genre===p.get('genre'))).sort((a,b)=>b[field]-a[field]||b.id-a.id);
    return result({rows:filtered.slice(off,off+100).map(g=>detail(g.id,rows)),genres:[...new Set(rows.map(g=>g.genre).filter(Boolean))].sort(),now,total:filtered.length,offset:off,scan:currentState?.scanTime,due:currentState?.due,warning:''});
   }
+  const media=route.match(/^\/media\/(\d+)$/);if(media){const shard=await file('media/'+(Number(media[1])%32));return result(shard[media[1]]||{description:null,images:[],videos:[]});}
   const match=route.match(/^\/game\/(\d+)$/);if(match){const g=detail(match[1],await catalog());return result(g,!!g);}
   const hist=route.match(/^\/history\/(\d+)\/(\d+)$/);if(hist){const shard=await file('history/'+(Number(hist[1])%64));return result((shard[hist[1]]||[]).filter(x=>x[0]>=Date.now()/1000-Number(hist[2])*3600));}
   if(route.startsWith('/island/'))return result({message:'Insel-Tageswerte im statischen Hosting nicht verfügbar.'});

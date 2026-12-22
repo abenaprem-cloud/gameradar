@@ -36,7 +36,9 @@ def init():
         create index if not exists owner_due on creators(due);
         create table if not exists directory(id integer primary key,name text,source text,checked integer default 0);
         create index if not exists directory_checked on directory(checked);
-        create table if not exists settings(k text primary key,v);''')
+        create table if not exists settings(k text primary key,v);
+        create table if not exists game_description(id integer primary key,description text not null);
+        create table if not exists game_media(id integer primary key,thumbs text not null default '[]',videos text not null default '[]',thumb_at integer not null default 0,video_at integer not null default 0);''')
 
 def get(c,k,f=None):
     row=c.execute('select v from settings where k=?',(k,)).fetchone()
@@ -62,6 +64,8 @@ def record(c,g,t):
      on conflict(id) do update set name=excluded.name,place=excluded.place,genre=excluded.genre,
      created=coalesce(excluded.created,games.created),seen=excluded.seen,players=excluded.players''',
      (key,g['name'],int(g['rootPlaceId']),g.get('genre_l2') or g.get('genre_l1') or g.get('genre') or 'Sonstige',created,t,t,n))
+    if isinstance(g.get('description'),str):
+        c.execute('insert or replace into game_description values(?,?)',(key,g['description'][:8000]))
     c.execute('insert or replace into points values(?,?,?)',(key,t,n))
     return 1
 
@@ -230,20 +234,20 @@ def plan(c,start,charts,fresh):
     cfg=rules(c)
     early=[x[0] for x in c.execute("""select id from games where players between 100 and ?
         and ((created>? and players>=100) or (first>? and players>=300))
-        order by seen asc,players desc limit 700""",(TRACK_MIN-1,start-30*86400,start-86400))]
+        order by seen asc,players desc limit 250""",(TRACK_MIN-1,start-30*86400,start-86400))]
     # Charts can reveal previously unknown games; don't poll known small, flat titles every round.
     chart_ready=[]
     for key in charts:
         row=c.execute('select players,seen from games where id=?',(key,)).fetchone()
-        if row is None or row['players']>=TRACK_MIN or row['seen']<start-3600:
+        if row is None or row['players']>=TRACK_MIN or row['seen']<start-7200:
             chart_ready.append(key)
     selected=dict.fromkeys(watched+major+fast+chart_ready+early)
     # The core is always first within the runner's API/time budget.
     selected=dict.fromkeys(list(selected)[:max(3800,len(watched)+len(major))])
-    for key in fresh[:800]:
+    for key in fresh[:400]:
         if len(selected)>=5000:break
         selected[key]=True
-    for key, in c.execute('select id from games where seen<? order by seen asc,id limit 300',(start-6*3600,)):
+    for key, in c.execute('select id from games where seen<? order by seen asc,id limit 100',(start-6*3600,)):
         if len(selected)>=5000:break
         selected[key]=True
     return list(selected)
