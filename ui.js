@@ -99,14 +99,14 @@ el('sources').onclick=()=>{
 if(typeof window!=='undefined'){
  window.addEventListener('keydown',e=>{
   if(e.key==='/'&&!el('modal').open&&!e.ctrlKey&&!e.metaKey&&!['INPUT','SELECT'].includes(e.target.tagName)){
-   e.preventDefault();if(visual&&tab===0&&!watch)el('globalFind').click();else el(tab===3?'releaseSearch':tab===10?'wordSearch':'query').focus()
+   e.preventDefault();if(feedMode||visual&&tab===0&&!watch)el('globalFind').click();else el(tab===3?'releaseSearch':tab===10?'wordSearch':'query').focus()
   }
  })
 }
 
 const defaults={low:10,high:5000,p15:15,n15:15,p60:25,n60:50,growth:15,minimum:100,days:30,earlyDays:30,risingDays:90,burstDays:100,double:100,jump:30}
 let cfg={...defaults}
-let visual=localStorage.visualRadar!=='off',featuredId=null,limit=150,data,watch=false,tab=0,key='score',dir=-1,timer,seq=0
+let feedMode=false,visual=true,featuredId=null,limit=150,data,watch=false,tab=0,key='score',dir=-1,timer,seq=0
 const fields=['min','rate','floor','max','genre','query'], saved=JSON.parse(localStorage.filters||'{}')
 fields.forEach(k=>el(k).value=saved[k]||'')
 function toast(s){
@@ -133,7 +133,7 @@ async function load(){
  const sources=Object.entries(data.trackers||{})
  el('trackerGrid').innerHTML=sources.map(([name,v])=>'<div><b>'+esc(name)+'</b><small>'+date(v.at)+' · '+(v.error?esc(v.error):fmt(v.count)+' IDs · '+fmt(v.added)+' zur Prüfung')+'</small></div>').join('')
  el('stars').textContent=data.rows.filter(g=>g.watch).length
- el('headerStats').innerHTML=icon('signal')+' <span><b>'+fmt(a.length)+' Spiele ab 3.000</b><small>'+esc(date(data.last))+'</small></span>'
+ updateCountdown()
  const trendReady=a.some(g=>g.h1!=null)
  el('cards').innerHTML=[
  ['Im Radar',a.length,fmt(data.library)+' gemessen · '+fmt(data.indexOnly||0)+' im Index ohne Messung','radar','#a998ff',0],
@@ -153,7 +153,7 @@ async function load(){
  const genre=el('genre'),old=genre.value||saved.genre||''
  genre.innerHTML='<option value="">Alle</option>'+[...new Set(data.rows.map(g=>g.genre))].sort().map(x=>'<option>'+esc(x)+'</option>').join('')
  genre.value=old;render()
- }catch(e){el('health').textContent='Cloud-Daten noch nicht verfügbar · bitte später erneut versuchen';el('health').parentNode.classList.remove('ok');console.error(e)}
+ }catch(e){el('health').textContent='Cloud-Daten noch nicht verfügbar · bitte später erneut versuchen';el('health').parentNode.classList.remove('ok');if(!data){el('discovery').hidden=false;el('discovery').innerHTML='<div class="feature-empty"><h2>Daten werden geladen</h2><p>Die Verbindung zu GameRadar ist noch nicht verfügbar. Die Seite versucht es automatisch erneut.</p></div>'}console.error(e)}
 }
 function ageTab(i){return i>=4&&i<=6}
 function ageGroup(g){
@@ -180,13 +180,17 @@ function ageRange(i){
 }
 function render(){
  if(!data)return
- el('releases').hidden=tab!==3
+ el('releases').hidden=feedMode||tab!==3
  const special=tab===10||tab===11
  renderDiscovery()
- el('regular').hidden=special||tab===3||(visual&&tab===0&&!watch)
- $('main').classList.toggle('browse-mode',visual&&tab===0&&!watch)
+ el('regular').hidden=feedMode||special||tab===3||(visual&&tab===0&&!watch)
+ $('main').classList.toggle('browse-mode',feedMode||visual&&tab===0&&!watch)
+ $('main').classList.toggle('feed-mode',feedMode)
+ el('feed').hidden=!feedMode
+ updateDock()
  $('.heading h1').textContent=watch?'Watchlist':visual&&tab===0?'Entdecken':tabs[tab]
- el('special').hidden=!special
+ el('special').hidden=feedMode||!special
+ if(feedMode){renderFeed();paintCovers();return}
  if(tab===3){loadReleases();return}
  if(visual&&tab===0&&!watch){paintCovers();return}
  if(special){loadBoard();return}
@@ -233,10 +237,10 @@ function badge(g){
 el('more').onclick=()=>{limit+=150;render()}
 function save(){limit=150;fields.forEach(k=>saved[k]=el(k).value);localStorage.filters=JSON.stringify(saved);render()}
 function selectTab(i,isWatch=false){
- el('extraNav').hidden=true;el('menuToggle').setAttribute('aria-expanded','false')
+ feedMode=false; el('extraNav').hidden=true;el('menuToggle').setAttribute('aria-expanded','false')
  tab=i;watch=isWatch;limit=150;wordLimit=100;releaseOffset=0
  key=tab===8?'jump':ageTab(tab)?'gain':tab===1?'h1':'score';dir=-1
- all('nav button').forEach((b,j)=>b.classList.toggle('on',j===Number(watch)&& (watch||visual&&tab===0)))
+ updateDock()
  all('#tabs button').forEach(b=>{
   const active=+b.dataset.tab===i
   b.classList.toggle('on',active)
@@ -245,14 +249,16 @@ function selectTab(i,isWatch=false){
  render()
 }
 el('menuToggle').onclick=()=>{el('extraNav').hidden=!el('extraNav').hidden;el('menuToggle').setAttribute('aria-expanded',String(!el('extraNav').hidden))}
-el('analysisOpen').onclick=()=>{visual=false;selectTab(0)}
+el('analysisOpen').onclick=el('analysisMenu').onclick=()=>{visual=false;selectTab(0)}
 el('visualToggle').onclick=()=>{const jump=tab!==0||watch;visual=jump?true:!visual;localStorage.visualRadar=visual?'on':'off';selectTab(0)}
 el('cards').onclick=e=>{
  const b=e.target.closest('[data-metric]')
  if(b){if(+b.dataset.metric===0)visual=false;selectTab(+b.dataset.metric)}
 }
 all('#tabs button').forEach(b=>b.onclick=()=>{if(+b.dataset.tab===0){visual=true;watch=false}selectTab(+b.dataset.tab,watch&&![3,10,11].includes(+b.dataset.tab))})
-all('nav button').forEach((b,i)=>b.onclick=()=>{if(i===0)visual=true;selectTab(0,i===1)})
+el('navHome').onclick=()=>{visual=true;selectTab(0);window.scrollTo(0,0)}
+el('navWatch').onclick=()=>{selectTab(0,true);window.scrollTo(0,0)}
+el('navFeed').onclick=()=>{feedMode=true;tab=0;watch=false;visual=true;el('extraNav').hidden=true;el('menuToggle').setAttribute('aria-expanded','false');render();window.scrollTo(0,0)}
 all('th[data-k]').forEach(x=>x.onclick=()=>{dir=x.dataset.k===key?-dir:['name','age','hits'].includes(x.dataset.k)?1:-1;key=x.dataset.k;render()})
 el('filters').oninput=el('query').oninput=save
 el('filters').onsubmit=e=>e.preventDefault()
@@ -548,7 +554,7 @@ function discoveryCard(g){
  return '<div class="discovery-card"><button class="card-open" data-discover-game="'+g.id+'" aria-label="Details zu '+esc(g.name)+'">'+media(g)+'<div class="card-body"><b>'+esc(g.name)+'</b><div class="card-stats"><span>'+icon('users')+' '+fmt(g.players)+'</span><span>'+pct(g.h1)+' <small>1 h</small></span></div></div></button><button class="card-watch '+(g.watch?'gold':'')+'" data-discover-watch="'+g.id+'" title="Watchlist umschalten" aria-label="Watchlist umschalten">'+icon('star')+'</button></div>'
 }
 function renderDiscovery(){
- const node=el('discovery');const active=visual&&tab===0&&!watch
+ const node=el('discovery');const active=!feedMode&&visual&&tab===0&&!watch
  node.hidden=!active;el('visualToggle').setAttribute('aria-pressed',String(active));el('visualToggle').innerHTML=icon('grid')+(active?'Tabellenansicht':'Entdecken');
  if(!active)return
  const groups=discoveryGroups(data.rows),fresh=data.rows.filter(g=>!g.stale&&g.players>=TRACK_MIN),candidates=orderGames(fresh.filter(g=>g.score!=null&&g.h1>0),'score').slice(0,5)
@@ -564,9 +570,52 @@ function renderDiscovery(){
  all('#discovery .game-grid').forEach(n=>{n.scrollLeft=positions[n.dataset.rail]||0})
  paintPreviews()
 }
+function scheduledAfter(stamp){
+ const step=900,offset=420
+ return Math.floor((stamp-offset)/step)*step+offset+step
+}
+function updateCountdown(){
+ const stamp=data?.exportedAt||data?.last
+ if(!stamp){el('countTime').textContent='–:–';return}
+ const target=scheduledAfter(stamp),left=Math.max(0,Math.ceil(target-Date.now()/1000))
+ el('countLabel').textContent=left?'Nächster Scan':'Scan ausstehend'
+ el('countTime').textContent=left?String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0'):'…'
+ el('countRing').style.setProperty('--progress',Math.max(0,Math.min(1,left/900))*360+'deg')
+}
+el('headerStats').onclick=()=>{if(!data)return;if(feedMode){feedMode=false;visual=true;selectTab(0)}const d=el('details');d.hidden=!d.hidden;el('sources').setAttribute('aria-expanded',String(!d.hidden))}
+function updateDock(){
+ const active=feedMode?'navFeed':watch?'navWatch':visual&&tab===0?'navHome':''
+ for(const id of ['navHome','navFeed','navWatch']){const b=el(id);b.classList.toggle('on',id===active);b.setAttribute('aria-current',id===active?'page':'false')}
+}
+let feedSignature='',feedRows=[]
+function feedGames(){
+ const groups=discoveryGroups(data.rows),picked=new Map()
+ for(const kind of ['growth','new','early','popular'])for(const group of groups.filter(g=>g.kind===kind))for(const g of group.rows.slice(0,14))if(!picked.has(g.id))picked.set(g.id,g)
+ return [...picked.values()].slice(0,48)
+}
+function renderFeed(){
+ const rail=el('feedRail'),items=feedGames(),signature=JSON.stringify(items.map(g=>[g.id,g.players,g.watch,g.h1,g.score,g.stale]))
+ if(signature!==feedSignature||!rail.innerHTML){
+  const pos=rail.scrollTop;feedSignature=signature;feedRows=items
+  rail.innerHTML=items.map((g,i)=>'<div class="feed-slide" data-feed-id="'+g.id+'"><div class="feed-art">'+media(g)+'</div><div class="feed-info"><div class="feed-tag">'+(g.players<TRACK_MIN?'Frühwarnsystem':g.stale?'Letzte Messung':'Im Radar')+'</div><h2>'+esc(g.name)+'</h2><p>'+esc(g.genre||'Roblox')+' · '+(g.age==null?'Alter unbekannt':fmt(g.age)+' Tage alt')+'</p><div class="feed-metrics"><span><b>'+fmt(g.players)+'</b><small>Spieler</small></span><span><b>'+pct(g.h1)+'</b><small>1 h Wachstum</small></span><span><b>'+fmt(g.score)+'</b><small>Score</small></span></div><div class="feed-actions"><button class="primary" data-discover-game="'+g.id+'">Spiel analysieren</button><button class="feed-watch '+(g.watch?'gold':'')+'" data-discover-watch="'+g.id+'" aria-label="Watchlist umschalten">'+icon('star')+'</button><a href="https://www.roblox.com/games/'+Number(g.place)+'" target="_blank" rel="noopener noreferrer">Roblox ↗</a></div></div></div>').join('')||'<div class="feature-empty"><h2>Noch keine Spiele im Feed</h2><p>Beim nächsten Scan wird die Auswahl aktualisiert.</p></div>'
+  rail.scrollTop=pos||0
+ }
+ feedPosition();paintPreviews()
+}
+function feedPosition(){
+ const rail=el('feedRail'),n=feedRows.length,i=n?Math.min(n-1,Math.max(0,Math.round((rail.scrollTop||0)/Math.max(1,rail.clientHeight)))):0
+ el('feedPosition').textContent=n?(i+1)+' / '+n:''
+ el('feedPrev').disabled=i===0;el('feedNext').disabled=i>=n-1
+}
+function stepFeed(direction){const rail=el('feedRail');rail.scrollBy({top:direction*rail.clientHeight,behavior:'smooth'})}
+el('feedPrev').onclick=()=>stepFeed(-1);el('feedNext').onclick=()=>stepFeed(1)
+el('feedRail').onscroll=feedPosition
+el('feedRail').onkeydown=e=>{if(['ArrowDown','ArrowUp','PageDown','PageUp'].includes(e.key)){e.preventDefault();stepFeed(['ArrowDown','PageDown'].includes(e.key)?1:-1)}}
+el('feedRail').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.discoverWatch)return post('watch',{id:+b.dataset.discoverWatch});if(b.dataset.discoverGame){const g=data.rows.find(x=>x.id===+b.dataset.discoverGame);if(g)showGame(g)}}
+
 function paintPreviews(){
  if(typeof window==='undefined')return
- const nodes=all('#discovery [data-preview]'),missing=[]
+ const nodes=all('#discovery [data-preview], #feed [data-preview]'),missing=[]
  for(const n of nodes){const k=n.dataset.preview,cache=previewCache.get(k)
   if(cache&&cache.expires>Date.now()){if(cache.url&&!n.querySelector(':scope > img')){const im=new Image();im.alt='';im.loading='lazy';im.referrerPolicy='no-referrer';im.onerror=()=>{im.remove();previewCache.set(k,{url:null,expires:Date.now()+600000})};im.src=cache.url;n.append(im)}}else missing.push(k)
  }
@@ -587,7 +636,7 @@ el('discovery').onclick=e=>{const b=e.target.closest('button');if(!b)return
  if(b.dataset.discoverGame){const g=data.rows.find(x=>x.id===+b.dataset.discoverGame);if(g)showGame(g)}
 }
 
-load();setInterval(load,60000)
+load();setInterval(load,60000);setInterval(updateCountdown,1000)
 
 function islands(g){
  if(g.hits===null)return 'Kein Vergleich verfügbar'

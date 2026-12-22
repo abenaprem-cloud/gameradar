@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#101619">
-<title>GameRadar · Trendmonitor</title><link rel="stylesheet" href="./ui.css"><script defer src="./cloud.js"></script><script defer src="./ui.js"></script></head><body>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#09090b">
+<title>GameRadar · Trendmonitor</title><link rel="stylesheet" href="./ui.css?v=5.1"><script defer src="./cloud.js?v=5.1"></script><script defer src="./ui.js?v=5.1"></script></head><body>
 <header><strong><svg viewBox="0 0 36 36" width="36" height="36" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="18" cy="18" r="15" opacity=".22"/><path d="M32.6 14.6A15 15 0 1 1 21.3 3.4M25.6 17A7.8 7.8 0 1 1 18 10.2"/><path d="M18 18 30 6"/><circle cx="18" cy="18" r="2" fill="currentColor"/></svg>Game<span>Radar</span></strong>
-<nav><button class="on" data-icon="grid">Entdecken</button><button data-icon="star">Watchlist <small id="stars"></small></button></nav>
-<div class="space"></div><button id="globalFind" data-icon="search">Roblox durchsuchen <kbd>/</kbd></button><span class="private" id="headerStats" data-icon="signal">Verbinde …</span><button id="analysisOpen" data-icon="layers">Analyse</button><button id="menuToggle" aria-expanded="false" aria-controls="extraNav" aria-label="Weitere Bereiche">☰</button><button id="settings" hidden data-icon="bell">Discord</button></header>
+
+<div class="space"></div><button id="globalFind" data-icon="search">Roblox durchsuchen <kbd>/</kbd></button><button id="headerStats" class="countdown" title="Geplanter nächster Datenscan; GitHub kann Läufe verzögern" aria-label="Nächster Datenscan"><span id="countRing" aria-hidden="true"></span><span class="countText"><small id="countLabel">Nächster Scan</small><b id="countTime">–:–</b></span></button><button id="analysisOpen" data-icon="layers">Analyse</button><button id="menuToggle" aria-expanded="false" aria-controls="extraNav" aria-label="Weitere Bereiche">☰</button><button id="settings" hidden data-icon="bell">Discord</button></header>
 <aside id="extraNav" hidden><div id="tabs">
 <div class="caption">ÜBERBLICK</div>
-<button class="on" data-tab="0" data-icon="radar">Startseite</button>
+<button class="on" data-tab="0" data-icon="radar">Startseite</button><button id="analysisMenu" data-icon="layers">Tabellenansicht · ab 3.000</button>
 <button data-tab="3" data-icon="spark">New Releases</button>
 <button data-tab="10" data-icon="trend">Trends</button>
 <button data-tab="11" data-icon="gem">Top 100</button>
@@ -23,11 +23,11 @@
 <div class="caption">KATALOGE</div>
 <button id="catalog" data-icon="box">Roblox-Spiele</button><button id="arrivals" data-icon="island">Fortnite-Inseln</button>
 <div class="space"></div><div class="sidefoot"><button id="rules" hidden data-icon="tune">Schwellenwerte</button><button id="info" data-icon="info">Daten &amp; Score</button></div></aside>
-<main><div class="line heading"><div><h1>Entdecken</h1><div class="label">Haupt-Radar ab 3.000 Spielern</div></div><div class="space"></div><button id="visualToggle" aria-pressed="true" data-icon="grid">Tabellenansicht</button><button id="sync" data-icon="refresh">Aktualisieren</button><button class="primary" id="add" data-icon="plus">Spiel verfolgen</button></div>
+<main class="browse-mode"><div class="line heading"><div><h1>Entdecken</h1><div class="label">Haupt-Radar ab 3.000 Spielern</div></div><div class="space"></div><button id="visualToggle" aria-pressed="true" data-icon="grid">Tabellenansicht</button><button id="sync" data-icon="refresh">Aktualisieren</button><button class="primary" id="add" data-icon="plus">Spiel verfolgen</button></div>
 <section id="cards" hidden></section>
 <div class="line status"><i></i><span id="health">Verbinde …</span><div class="space"></div><button id="sources" data-icon="signal" aria-expanded="false">Datenstatus</button></div>
 <div id="details" hidden><div id="coverage"></div><div id="fnTime"></div><div id="directoryStats"></div><div id="trackerGrid"></div></div>
-<section id="discovery" hidden aria-label="Visuelle Trendübersicht"></section>
+<section id="discovery" hidden aria-label="Visuelle Trendübersicht"></section><section id="feed" hidden aria-label="Spiele-Feed"><div id="feedRail" tabindex="0" aria-label="Vertikal durch Spiele scrollen"></div><div class="feed-nav"><button id="feedPrev" aria-label="Vorheriges Spiel">↑</button><span id="feedPosition"></span><button id="feedNext" aria-label="Nächstes Spiel">↓</button></div></section>
 <article id="releases" hidden>
 <div class="line tools"><h2>New Releases</h2><span id="releaseCount"></span><div class="space"></div><small id="scanStatus"></small></div>
 <div class="releaseControls">
@@ -47,9 +47,9 @@
 <div class="line tools"><h2 id="boardTitle"></h2><div class="space"></div><input id="wordSearch" type="search" placeholder="Begriff suchen …" aria-label="Trend suchen"><select id="sortTrend" aria-label="Sortierung"><option value="players" selected>Meiste Spieler</option><option value="hot">Im Aufwind</option><option value="count">Meiste Spiele</option><option value="gain">Zuwachs in 1 h</option><option value="rate">Wachstum in %</option></select></div>
 <p id="boardHint"></p><div id="board" class="scroll"></div>
 <button id="nextWords" hidden>Weitere Begriffe</button></article>
-<article id="regular"><div class="line tools"><h2 id="listTitle">Alle Spiele</h2><span id="total"></span><div class="space"></div><label class="find" data-icon="search"><input id="query" type="search" aria-label="Spiel suchen" placeholder="Spiel suchen …"><kbd>/</kbd></label><button id="filter" data-icon="filter">Filter</button></div>
+<article id="regular" hidden><div class="line tools"><h2 id="listTitle">Alle Spiele</h2><span id="total"></span><div class="space"></div><label class="find" data-icon="search"><input id="query" type="search" aria-label="Spiel suchen" placeholder="Spiel suchen …"><kbd>/</kbd></label><button id="filter" data-icon="filter">Filter</button></div>
 <form id="filters" hidden><label>Spieler ab<input type="number" min="0" id="min"></label><label>1 h ab (%)<input type="number" id="rate"></label><label>Score ab<input type="number" id="floor" min="0" max="100"></label><label>Inseln bis<input id="max" type="number" min="0"></label><label>Genre<select id="genre"><option value="">Alle</option></select></label><button type="reset">Zurücksetzen</button></form>
 <button id="extend" hidden></button><p id="tabhint" hidden></p>
 <div class="scroll"><table><thead><tr><th></th><th data-k="name">Spiel</th><th data-k="players">Spieler</th><th>Verlauf · 6 h</th><th data-k="h1">1 h</th><th data-k="h6">6 h</th><th data-k="h24">24 h</th><th data-k="age">Alter</th><th data-k="hits">FN-Inseln</th><th data-k="score">Score</th></tr></thead><tbody></tbody></table></div>
-<center id="empty"></center><button id="more" hidden>Weitere 150 anzeigen</button><footer class="line"><span id="results"></span><div class="space"></div>Messintervall &nbsp; 15 min</footer></article></main>
+<center id="empty"></center><button id="more" hidden>Weitere 150 anzeigen</button><footer class="line"><span id="results"></span><div class="space"></div>Messintervall &nbsp; 15 min</footer></article></main><nav class="dock" aria-label="Hauptnavigation"><button id="navHome" class="on" data-icon="grid" aria-current="page">Start</button><button id="navFeed" data-icon="layers">Entdecken</button><button id="navWatch" data-icon="star">Watchlist <small id="stars"></small></button></nav>
 <dialog id="modal"><button id="close" aria-label="Schließen">×</button><div id="content"></div></dialog><div id="toast" hidden></div></body></html>
