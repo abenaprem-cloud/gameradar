@@ -77,12 +77,26 @@ def export():
             history[key%64][key].append([at,n])
         for i,bucket in enumerate(history): dump(f'history/{i}',bucket)
         # Keep a bounded picture lookup separate from the game catalog.
-        current=sorted(s['rows'],key=lambda g:(g.get('score') or 0,g.get('players') or 0),reverse=True)
-        keys=list(dict.fromkeys(g['id'] for g in current))[:250]
+        # Prioritize the actual discovery shelves, so image choices match the dashboard.
+        current=[g for g in s['rows'] if g.get('players') is not None]
+        fresh=[g for g in current if not g.get('stale')]
+        def ranked(rows,key):
+            return sorted(rows,key=lambda g:(g.get(key) if g.get(key) is not None else -1,g.get('players') or 0),reverse=True)[:20]
+        shelves=[
+            ranked([g for g in fresh if (g.get('h1') or 0)>0],'score'),
+            ranked([g for g in current if (g.get('first') or 0)>=t-86400],'first'),
+            ranked([g for g in fresh if g.get('burst')],'jump'),
+            ranked([g for g in fresh if (g.get('h1') or 0)>0],'h1'),
+            ranked([g for g in fresh if 50<=g['players']<=1000],'h1'),
+            ranked(fresh,'score'),
+            ranked(current,'players'),
+        ]
+        preview_keys=list(dict.fromkeys(g['id'] for shelf in shelves for g in shelf))[:140]
+        keys=list(dict.fromkeys(preview_keys+[g['id'] for g in ranked(current,'score')]+[g['id'] for g in current]))[:250]
         icons={};previews={}
         if not ARGS.export_only:
             for i in range(0,len(keys),50): icons.update(server.covers(keys[i:i+50]))
-            for i in range(0,min(100,len(keys)),25): previews.update(server.previews(keys[i:i+25]))
+            for i in range(0,len(preview_keys),25): previews.update(server.previews(preview_keys[i:i+25]))
         dump('covers',icons);dump('previews',previews)
         print('Export:',len(observed),'gemessen,',len(rol),'zusätzlich Rolimon’s,',len(directory),'Indexeinträge,',len(s['rows']),'Radar-Zeilen')
         # Game records are retained, but old points are pruned. Preserve first sample for new release growth.

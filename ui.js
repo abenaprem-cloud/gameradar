@@ -98,7 +98,7 @@ el('sources').onclick=()=>{
 if(typeof window!=='undefined'){
  window.addEventListener('keydown',e=>{
   if(e.key==='/'&&!el('modal').open&&!e.ctrlKey&&!e.metaKey&&!['INPUT','SELECT'].includes(e.target.tagName)){
-   e.preventDefault();el(tab===3?'releaseSearch':tab===10?'wordSearch':'query').focus()
+   e.preventDefault();if(visual&&tab===0&&!watch)el('globalFind').click();else el(tab===3?'releaseSearch':tab===10?'wordSearch':'query').focus()
   }
  })
 }
@@ -180,9 +180,12 @@ function render(){
  el('releases').hidden=tab!==3
  const special=tab===10||tab===11
  renderDiscovery()
- el('regular').hidden=special||tab===3
+ el('regular').hidden=special||tab===3||(visual&&tab===0&&!watch)
+ $('main').classList.toggle('browse-mode',visual&&tab===0&&!watch)
+ $('.heading h1').textContent=watch?'Watchlist':visual&&tab===0?'Entdecken':tabs[tab]
  el('special').hidden=!special
  if(tab===3){loadReleases();return}
+ if(visual&&tab===0&&!watch){paintCovers();return}
  if(special){loadBoard();return}
  const f=Object.fromEntries(fields.map(k=>[k,el(k).value]))
  el('extend').hidden=!f.query.trim()
@@ -240,10 +243,10 @@ function selectTab(i,isWatch=false){
 el('visualToggle').onclick=()=>{const jump=tab!==0||watch;visual=jump?true:!visual;localStorage.visualRadar=visual?'on':'off';if(jump)selectTab(0);else render()}
 el('cards').onclick=e=>{
  const b=e.target.closest('[data-metric]')
- if(b)selectTab(+b.dataset.metric)
+ if(b){if(+b.dataset.metric===0)visual=false;selectTab(+b.dataset.metric)}
 }
-all('#tabs button').forEach(b=>b.onclick=()=>selectTab(+b.dataset.tab,watch&&![3,10,11].includes(+b.dataset.tab)))
-all('nav button').forEach((b,i)=>b.onclick=()=>selectTab(0,i===1))
+all('#tabs button').forEach(b=>b.onclick=()=>{if(+b.dataset.tab===0){visual=true;watch=false}selectTab(+b.dataset.tab,watch&&![3,10,11].includes(+b.dataset.tab))})
+all('nav button').forEach((b,i)=>b.onclick=()=>{if(i===0)visual=true;selectTab(0,i===1)})
 all('th[data-k]').forEach(x=>x.onclick=()=>{dir=x.dataset.k===key?-dir:['name','age','hits'].includes(x.dataset.k)?1:-1;key=x.dataset.k;render()})
 el('filters').oninput=el('query').oninput=save
 el('filters').onsubmit=e=>e.preventDefault()
@@ -526,26 +529,30 @@ function orderGames(rows,key){return rows.slice().sort((a,b)=>(b[key]??-Infinity
 function discoveryGroups(rows){
  const fresh=rows.filter(g=>!g.stale),recent=Date.now()/1000-86400
  return [
-  {name:'Breakout Radar',desc:'Stärkste erkannte Spielersprünge',icon:'fire',tone:'hot',tab:8,rows:orderGames(fresh.filter(g=>inTab(g,8)),'jump')},
-  {name:'Frisch entdeckt',desc:'Erste bestätigte Messung in den letzten 24 h',icon:'spark',tone:'cyan',tab:3,rows:orderGames(fresh.filter(g=>g.first>=recent),'first')},
-  {name:'Auf dem Vormarsch',desc:'Kleine Spiele mit Wachstumspotenzial',icon:'trend',tone:'mint',tab:7,rows:orderGames(fresh.filter(g=>inTab(g,7)&&g.h1>0),'h1')},
-  {name:'Top-Chancen',desc:'Hoher Opportunity Score',icon:'gem',tone:'violet',tab:12,rows:orderGames(fresh.filter(g=>inTab(g,12)),'score')}
+  {name:'Neu entdeckt',desc:'Erste Messung innerhalb der letzten 24 Stunden',icon:'spark',tone:'cyan',tab:3,rows:orderGames(rows.filter(g=>g.first>=recent),'first')},
+  {name:'Explosives Wachstum',desc:'Stärkste erkannte Spielersprünge',icon:'fire',tone:'hot',tab:8,rows:orderGames(fresh.filter(g=>inTab(g,8)),'jump')},
+  {name:'Starkes Wachstum',desc:'Deutlicher Spielerzuwachs in der letzten Stunde',icon:'trend',tone:'mint',tab:1,rows:orderGames(fresh.filter(g=>inTab(g,1)),'h1')},
+  {name:'Kleine Spiele',desc:'50–1.000 Spieler · nach Wachstum sortiert',icon:'bolt',tone:'violet',tab:7,rows:orderGames(fresh.filter(g=>inTab(g,7)),'h1')},
+  {name:'Top-Chancen',desc:'Spiele mit hohem Opportunity Score',icon:'gem',tone:'mint',tab:12,rows:orderGames(fresh.filter(g=>inTab(g,12)),'score')},
+  {name:'Beliebte Spiele im Radar',desc:'Nach zuletzt gemessener Spielerzahl sortiert',icon:'users',tone:'cyan',tab:11,rows:orderGames(rows.filter(g=>g.players!=null),'players')}
  ]
 }
 function media(g){return '<div class="game-media" data-preview="'+g.id+'" style="--h:'+((g.id*47)%360)+'"><span class="media-fallback">'+avatar(g)+'</span></div>'}
 function discoveryCard(g){
- return '<div class="discovery-card"><button class="card-open" data-discover-game="'+g.id+'" aria-label="Details zu '+esc(g.name)+'">'+media(g)+'<div class="card-body"><b>'+esc(g.name)+'</b><small>'+esc(g.genre||'Genre unbekannt')+'</small><div class="card-stats"><span>'+icon('users')+' '+fmt(g.players)+'</span><span>'+pct(g.h1)+' <small>1 h</small></span></div></div></button><button class="card-watch '+(g.watch?'gold':'')+'" data-discover-watch="'+g.id+'" title="Watchlist umschalten" aria-label="Watchlist umschalten">'+icon('star')+'</button></div>'
+ return '<div class="discovery-card"><button class="card-open" data-discover-game="'+g.id+'" aria-label="Details zu '+esc(g.name)+'">'+media(g)+'<div class="card-body"><b>'+esc(g.name)+'</b><small>'+esc(g.genre||'Genre unbekannt')+(g.stale?' · ältere Messung':'')+'</small><div class="card-stats"><span>'+icon('users')+' '+fmt(g.players)+'</span><span>'+pct(g.h1)+' <small>1 h</small></span></div><div class="card-score"><small>Opportunity</small>'+scoreBar(g.score)+'</div></div></button><button class="card-watch '+(g.watch?'gold':'')+'" data-discover-watch="'+g.id+'" title="Watchlist umschalten" aria-label="Watchlist umschalten">'+icon('star')+'</button></div>'
 }
 function renderDiscovery(){
  const node=el('discovery');const active=visual&&tab===0&&!watch
- node.hidden=!active;el('visualToggle').setAttribute('aria-pressed',String(active));el('visualToggle').innerHTML=icon('grid')+(active?'Visuell ✓':'Visuell');
+ node.hidden=!active;el('visualToggle').setAttribute('aria-pressed',String(active));el('visualToggle').innerHTML=icon('grid')+(active?'Tabellenansicht':'Entdecken');
  if(!active)return
  const groups=discoveryGroups(data.rows),fresh=data.rows.filter(g=>!g.stale),candidates=orderGames(fresh.filter(g=>g.score!=null&&g.h1>0),'score').slice(0,5)
- const backup=orderGames(fresh.filter(g=>g.players>0),'players').slice(0,5),pick=candidates.length?candidates:backup
+ const backup=orderGames((fresh.length?fresh:data.rows).filter(g=>g.players>0),'players').slice(0,5),pick=candidates.length?candidates:backup
  let g=pick.find(x=>x.id===featuredId)||pick[0];featuredId=g?.id??null
- const signature=JSON.stringify([featuredId,pick.map(x=>[x.id,x.name]),g,groups.map(x=>[x.name,x.rows.length,x.rows.slice(0,4)])]);if(signature===discoverySignature){paintPreviews();return}discoverySignature=signature
- const hero=g?'<div class="feature"><div class="feature-media">'+media(g)+'<span class="feature-eyebrow">'+icon(candidates.length?'gem':'radar')+' '+(candidates.length?'Top-Chance':'Aktuell im Radar')+'</span></div><div class="feature-content"><div class="feature-top"><span class="feature-label">'+(candidates.length?'Opportunity Score':'Spielerstand')+'</span><span class="hero-score">'+(candidates.length?fmt(g.score)+'/100':fmt(g.players))+'</span></div><h2>'+esc(g.name)+'</h2><p>'+esc(g.genre||'Genre unbekannt')+' · '+(g.age==null?'Alter unbekannt':fmt(g.age)+' Tage alt')+'</p><div class="feature-stats"><div><b>'+fmt(g.players)+'</b><small>Spieler jetzt</small></div><div><b>'+pct(g.h1)+'</b><small>1 h Wachstum</small></div><div><b>'+fmt(g.hits)+'</b><small>FN-Titeltreffer</small></div></div><div class="feature-graph"><small>Spielerverlauf · 6 h</small>'+spark(g,'feature')+'</div><div class="feature-actions"><button class="primary" data-discover-game="'+g.id+'">Details &amp; Analyse</button><button data-discover-watch="'+g.id+'" class="'+(g.watch?'gold':'')+'">'+icon('star')+' '+(g.watch?'Gespeichert':'Merken')+'</button></div></div></div><div class="feature-choices" aria-label="Empfehlung wechseln">'+pick.map(x=>'<button data-feature="'+x.id+'" aria-pressed="'+(x.id===featuredId)+'">'+avatar(x)+'<span>'+esc(x.name)+'</span></button>').join('')+'</div>':'<div class="feature feature-empty"><div class="radar"></div><h2>Warte auf aktuelle Messungen</h2><p>Die Empfehlungen erscheinen, sobald GameRadar echte Spielerzahlen erfasst.</p></div>'
- node.innerHTML='<div class="discovery-heading"><div><h2>Entdecken</h2><p>Aktuelle Signale · unabhängig von den Tabellenfiltern.</p></div><button data-show-table>Zur Spielliste ↓</button></div>'+hero+'<div class="discovery-groups">'+groups.map(group=>'<section class="discovery-group '+group.tone+'"><div class="group-head"><div><h3>'+icon(group.icon)+' '+group.name+' <span>'+fmt(group.rows.length)+'</span></h3><p>'+group.desc+'</p></div><button data-group-tab="'+group.tab+'">Alle ansehen →</button></div>'+(group.rows.length?'<div class="game-grid">'+group.rows.slice(0,4).map(discoveryCard).join('')+'</div>':'<div class="group-empty">Noch keine passenden aktuellen Messungen.</div>')+'</section>').join('')+'</div>'
+ const signature=JSON.stringify([featuredId,pick.map(x=>[x.id,x.name]),g,groups.map(x=>[x.name,x.rows.length,x.rows.slice(0,20)])]);if(signature===discoverySignature){paintPreviews();return}discoverySignature=signature
+ const positions=Object.fromEntries(all('#discovery .game-grid').map(n=>[n.dataset.rail,n.scrollLeft]))
+ const hero=g?'<div class="feature"><div class="feature-media">'+media(g)+'<span class="feature-eyebrow">'+icon(candidates.length?'gem':'radar')+' '+(candidates.length?'Top-Chance':'Im Fokus')+'</span><div class="feature-image-caption">'+esc(g.genre||'Roblox')+'</div></div><div class="feature-content"><div class="feature-top"><span class="feature-label">'+(g.stale?'Letzte bekannte Messung':'Aktuelle Empfehlung')+'</span><span class="hero-score">'+(g.score==null?'Score —':fmt(g.score)+'/100')+'</span></div><h2>'+esc(g.name)+'</h2><p>'+esc(g.genre||'Genre unbekannt')+' · '+(g.age==null?'Alter unbekannt':fmt(g.age)+' Tage alt')+'</p><div class="feature-stats"><div><b>'+fmt(g.players)+'</b><small>Spieler</small></div><div><b>'+pct(g.h1)+'</b><small>1 h Wachstum</small></div><div><b>'+fmt(g.hits)+'</b><small>FN-Titeltreffer</small></div></div><div class="feature-graph"><small>Spielerverlauf · 6 h</small>'+spark(g,'feature')+'</div><div class="feature-actions"><button class="primary" data-discover-game="'+g.id+'">Details &amp; Analyse</button><button data-discover-watch="'+g.id+'" class="'+(g.watch?'gold':'')+'">'+icon('star')+' '+(g.watch?'Gespeichert':'Merken')+'</button><a class="roblox-link" href="https://www.roblox.com/games/'+Number(g.place)+'" target="_blank" rel="noopener noreferrer">Roblox ↗</a></div></div></div><div class="feature-choices" aria-label="Empfehlung wechseln">'+pick.map(x=>'<button data-feature="'+x.id+'" aria-pressed="'+(x.id===featuredId)+'">'+avatar(x)+'<span>'+esc(x.name)+'</span></button>').join('')+'</div>':'<div class="feature feature-empty"><div class="radar"></div><h2>Warte auf erste Spiele</h2><p>Empfehlungen erscheinen nach der ersten Messung.</p></div>'
+ node.innerHTML=hero+'<div class="discovery-groups">'+groups.map(group=>'<section class="discovery-group '+group.tone+'"><div class="group-head"><div><h3>'+icon(group.icon)+' '+group.name+' <span>'+fmt(group.rows.length)+'</span></h3><p>'+group.desc+'</p></div><div class="group-actions"><button data-group-tab="'+group.tab+'">Alle ansehen →</button><button class="rail-arrow" data-rail-dir="-1" aria-label="Zurück">‹</button><button class="rail-arrow" data-rail-dir="1" aria-label="Weiter">›</button></div></div>'+(group.rows.length?'<div class="game-grid" data-rail="'+group.tab+'" tabindex="0" aria-label="'+esc(group.name)+'">'+group.rows.slice(0,20).map(discoveryCard).join('')+'</div>':'<div class="group-empty">Noch keine passenden Messungen.</div>')+'</section>').join('')+'</div>'
+ all('#discovery .game-grid').forEach(n=>{n.scrollLeft=positions[n.dataset.rail]||0})
  paintPreviews()
 }
 function paintPreviews(){
@@ -563,7 +570,7 @@ function analysisBrief(g){
 }
 async function copyBrief(g){try{await navigator.clipboard.writeText(analysisBrief(g));toast('Analyse-Prompt kopiert')}catch{toast('Zwischenablage nicht verfügbar')}}
 el('discovery').onclick=e=>{const b=e.target.closest('button');if(!b)return
- if(b.hasAttribute('data-show-table')){el('regular').scrollIntoView({behavior:'smooth'});return}
+ if(b.dataset.railDir){const rail=b.closest('.discovery-group').querySelector('.game-grid');if(rail)rail.scrollBy({left:Number(b.dataset.railDir)*rail.clientWidth*.85,behavior:'smooth'});return}
  if(b.dataset.feature){featuredId=+b.dataset.feature;renderDiscovery();paintCovers();return}
  if(b.dataset.groupTab)return selectTab(+b.dataset.groupTab)
  if(b.dataset.discoverWatch)return post('watch',{id:+b.dataset.discoverWatch})
