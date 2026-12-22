@@ -1,0 +1,631 @@
+const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)], el=id=>$('#'+id)
+const fmt=n=>n==null?'—':n.toLocaleString('de-DE'), date=t=>t?new Date(t*1000).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'}):'—'
+const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const pct=n=>n==null?'<span class="muted">—</span>':'<span class="'+(n<0?'down':n>0?'up':'')+'">'+(n>0?'+':'')+fmt(n)+' %</span>'
+const paths={
+ grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+ star:'m12 2 3 6.6 7 1-5.1 5 .9 7-5.8-3.3-5.8 3.3.9-7-5.1-5 7-1z',
+ lock:'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',
+ bell:'M5 10a7 7 0 0 1 14 0c0 6 2 6 2 8H3c0-2 2-2 2-8M10 21h4',
+ radar:'M21 10a9.3 9.3 0 1 1-7-7 M16 12a4 4 0 1 1-4-4 M12 12 21 3',
+ trend:'M2 18 9 11l4 4 9-10m-7 0h7v7',
+ spark:'m10 3 2.4 6.6L19 12l-6.6 2.4L10 21l-2.4-6.6L1 12l6.6-2.4z M19 2v6 M16 5h6',
+ clock:'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0M12 6v6l4 2',
+ bolt:'M14 2 3 14h8l-1 8 11-13h-8z',
+ users:'M3 20v-1a6 5 0 0 1 12 0v1M12.5 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M16 4a3.5 3.5 0 0 1 0 7m1 3q5 1 5 6',
+ fire:'M12 2c1 6-5 7-3 12-2-1-3-3-3-4C-2 25 25 27 19 10l-2 3q0-7-5-11Z',
+ layers:'M2 7 12 2l10 5-10 5z M2 12l10 5 10-5M2 17l10 5 10-5',
+ box:'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5',
+ island:'M2 19q2-3 5 0t5 0 5 0 5 0 M3 15l6-9 4 6 3-4 5 7M17 3h.1',
+ tune:'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h6m4 0h8M7 4h4v4H7zM13 10h4v4h-4zM9 16h4v4H9z',
+ info:'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0 M12 11v6 M12 7v.3',
+ refresh:'M20 5v6h-6 M4 19v-6h6 M20 11a8 8 0 0 0-15-3 M4 13a8 8 0 0 0 15 3',
+ plus:'M12 4v16 M4 12h16',signal:'M4 20v-3 M9 20v-8 M14 20V8 M19 20V4',
+ search:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M16 16l5 5',
+ filter:'M3 5h18l-7 8v6l-4 2v-8z',
+ gem:'M2 9l5-6h10l5 6-10 12z M2 9h20M12 21 8 9l4-6 4 6z'
+}
+function icon(name){
+ return '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[name]+'"/></svg>'
+}
+all('[data-icon]').forEach(x=>x.insertAdjacentHTML('afterbegin',icon(x.dataset.icon)))
+const tabs=['Alle Spiele','Wachstum','Neu erstellt','New Releases','Frühstarter','Aufsteiger','Comebacks','50–1.000 Spieler','Explosionen','Neue Konkurrenz','Trends','Top 100','Top-Chancen']
+function artwork(i){
+ const art=Array.from({length:15},(_,j)=>{
+  const t=j/14
+  const rotate=[-31,22,-18,42][i]+t*[55,80,-54,28][i]
+  const x=74+[-30,26,12,-14][i]*t,y=53+[-5,18,-20,12][i]*t
+  return '<ellipse cx="'+x+'" cy="'+y+'" rx="'+(46-11*t)+'" ry="'+(12+18*t)+'" transform="rotate('+rotate+' '+x+' '+y+')" opacity="'+(.25+t*.68)+'"/>'
+ }).join('')
+ return '<svg class="art" viewBox="0 0 145 110" fill="none" stroke="currentColor" aria-hidden="true">'+art+'</svg>'
+}
+const coverMap=new Map()
+let coverTimer
+function paintCovers(){
+ if(typeof window==='undefined')return
+ const missing=[]
+ all('[data-cover]').forEach(n=>{
+   const k=n.dataset.cover,src=coverMap.get(k)
+   if(src&&!n.querySelector('img')){
+     const im=new Image()
+     im.alt='';im.loading='lazy';im.referrerPolicy='no-referrer'
+     im.onerror=()=>{im.remove();coverMap.set(k,null)}
+     im.src=src;n.append(im)
+   }else if(!coverMap.has(k))missing.push(k)
+ })
+ clearTimeout(coverTimer)
+ if(!missing.length)return
+ coverTimer=setTimeout(async()=>{
+   const batch=[...new Set(missing)].slice(0,50)
+   try{
+    const r=await radarFetch('/covers?'+batch.join(','))
+    if(!r.ok)return
+    const map=await r.json()
+    batch.forEach(k=>coverMap.set(k,map[k]||null))
+    paintCovers()
+   }catch{}
+ },350)
+}
+function avatar(g){
+ const letters=(g.name.replace(/\[.*?\]/gu,'').match(/[\p{L}\d]+/gu)||['GR']).slice(0,2).map(x=>Array.from(x)[0]).join('').toUpperCase()
+ return '<span class="avatar" style="--h:'+((g.id*47)%360)+'" data-cover="'+g.id+'">'+esc(letters)+'</span>'
+}
+function spark(g,scope='s'){
+ const pts=g.trend||[]
+ if(pts.length<2)return '<span class="muted" title="Noch zu wenige Messwerte">—</span>'
+ const v=pts.map(x=>x[1]),min=Math.min(...v),max=Math.max(...v),last=pts.at(-1)[0],span=last-pts[0][0]||1
+ const x=t=>+(3+98*(t-pts[0][0])/span).toFixed(1),y=n=>min===max?16:+(29-25*(n-min)/(max-min)).toFixed(1)
+ const hue=g.stale||v.at(-1)===v[0]?'#8991aa':v.at(-1)>v[0]?'#41dfaa':'#ff7186'
+ const groups=[]
+ pts.forEach(([t,n],i)=>{if(!i||t-pts[i-1][0]>1250)groups.push([]);groups.at(-1).push([x(t),y(n)])})
+ const uid=scope+g.id
+ return '<svg class="spark" viewBox="0 0 104 34" style="color:'+hue+'" aria-label="Spielerverlauf"><title>'+fmt(v[0])+' → '+fmt(v.at(-1))+' Spieler · '+date(pts[0][0])+' – '+date(last)+'</title><defs><linearGradient id="'+uid+'" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".24"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>'+groups.map(a=>a.length===1?'<circle cx="'+a[0][0]+'" cy="'+a[0][1]+'" r="1.7" fill="currentColor"/>':'<path d="M'+a.join('L')+'V34H'+a[0][0]+'Z" fill="url(#'+uid+')"/><path d="M'+a.join('L')+'" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>').join('')+'<circle cx="101" cy="'+y(v.at(-1))+'" r="2.3" fill="currentColor"/></svg>'
+}
+function scoreBar(n){
+ if(n==null)return '<span class="muted" title="Noch kein Vergleichswert">—</span>'
+ const col=n>=70?'#49e3b2':n>=45?'#b4a1ff':'#949fba'
+ return '<span class="meter" style="--c:'+col+'"><b>'+n+'</b><i><u style="width:'+n+'%"></u></i></span>'
+}
+function row(g){
+ const showGain=ageTab(tab)||tab===8
+ const extra=!showGain&&(g.burst||g.signal)?badge(g):''
+ return '<tr data-id="'+g.id+'"><td><button title="Watchlist" aria-label="Watchlist umschalten" class="'+(g.watch?'gold':'')+'">'+icon('star')+'</button></td><td><div class="game">'+avatar(g)+'<div class="name"><b title="'+esc(g.name)+'">'+esc(g.name)+'</b><small>'+esc(g.genre)+(g.newFN?.length?' · Neue FN-Insel':'')+(g.stale?' · Veraltet '+date(g.seen):'')+'</small></div>'+extra+'</div></td><td class="players">'+fmt(g.players)+'</td><td>'+(showGain?badge(g):spark(g))+'</td><td>'+pct(g.h1)+'</td><td>'+pct(g.h6)+'</td><td>'+pct(g.h24)+'</td><td>'+(g.age==null?'—':g.age+' T')+'</td><td>'+fmt(g.hits)+'</td><td>'+scoreBar(g.score)+'</td></tr>'
+}
+el('sources').onclick=()=>{
+ const panel=el('details');panel.hidden=!panel.hidden
+ el('sources').setAttribute('aria-expanded',!panel.hidden)
+}
+if(typeof window!=='undefined'){
+ window.addEventListener('keydown',e=>{
+  if(e.key==='/'&&!el('modal').open&&!e.ctrlKey&&!e.metaKey&&!['INPUT','SELECT'].includes(e.target.tagName)){
+   e.preventDefault();el(tab===3?'releaseSearch':tab===10?'wordSearch':'query').focus()
+  }
+ })
+}
+
+const defaults={low:10,high:5000,p15:15,n15:15,p60:25,n60:50,growth:15,minimum:100,days:30,earlyDays:30,risingDays:90,burstDays:100,double:100,jump:30}
+let cfg={...defaults}
+let visual=localStorage.visualRadar!=='off',featuredId=null,limit=150,data,watch=false,tab=0,key='score',dir=-1,timer,seq=0
+const fields=['min','rate','floor','max','genre','query'], saved=JSON.parse(localStorage.filters||'{}')
+fields.forEach(k=>el(k).value=saved[k]||'')
+function toast(s){
+ let t=el('toast');(el('modal').open?el('modal'):document.body).append(t)
+ t.textContent=s;t.hidden=false;clearTimeout(timer);timer=setTimeout(()=>t.hidden=true,4500)
+}
+async function post(path,d={}){
+ try{
+ let r=await radarFetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}),v=await r.json()
+ if(v.error)throw Error(v.error)
+ await load();return true
+ }catch(e){toast(e.message);return false}
+}
+async function load(){
+ try{
+ let r=await radarFetch('/state');data=await r.json()
+ cfg={...defaults,...data.rules}
+ const a=data.rows.filter(g=>!g.stale),count=f=>a.length?a.filter(f).length:null
+ el('coverage').textContent=fmt(data.library)+' Spiele gespeichert · '+fmt(data.count)+' zuletzt gemessen · '+fmt(data.added)+' neu im letzten Lauf'+(data.discovery?' · Suche pausiert · '+data.discovery:'')
+ el('coverage').textContent+=' · Stichwortsuche '+(data.searchDue>Date.now()/1000?'ab '+date(data.searchDue):'beim nächsten Lauf')
+ el('coverage').textContent+=' · Rolimon’s '+date(data.rolTime)+' · '+fmt(data.extra)+' zusätzliche Titel '+(data.rolError||'')+' · RoTerminal '+date(data.rtTime)+' '+(data.rtError||'')
+ el('fnTime').textContent=fmt(data.fnNew)+' neu in 24 h · '+(data.fnBusy?'Abgleich läuft …':'Geprüft '+date(data.fnQuick||data.epic)+' · Nächste Prüfung '+date(data.fnNext))+(data.fnQuickError?' · '+data.fnQuickError:'')
+ el('directoryStats').textContent=fmt(data.directoryCount)+' IDs aus Verzeichnissen · '+fmt(data.indexOnly)+' ohne direkte Roblox-Messung · '+fmt(data.ownerCount)+' bearbeitete Profile und Gruppen '+(data.directoryError||'')
+ const sources=Object.entries(data.trackers||{})
+ el('trackerGrid').innerHTML=sources.map(([name,v])=>'<div><b>'+esc(name)+'</b><small>'+date(v.at)+' · '+(v.error?esc(v.error):fmt(v.count)+' IDs · '+fmt(v.added)+' zur Prüfung')+'</small></div>').join('')
+ el('stars').textContent=data.rows.filter(g=>g.watch).length
+ const trendReady=a.some(g=>g.h1!=null)
+ el('cards').innerHTML=[
+ ['Im Radar',a.length,fmt(data.library)+' gemessen · '+fmt(data.indexOnly||0)+' im Index ohne Messung','radar','#a998ff',0],
+ ['Starkes Wachstum',trendReady?count(g=>g.h1>=cfg.growth&&g.players>=cfg.minimum):null,'Ab +'+cfg.growth+' % in 1 h','trend','#42e5b3',1],
+ ['Frühstarter',count(g=>ageGroup(g)===4),'Bis '+fmt(cfg.earlyDays)+' Tage alt','bolt','#69b5ff',4],
+ ['Top-Chancen',a.some(g=>g.score!=null)?count(g=>g.score>=70):null,'Score ab 70','gem','#ffb76a',12]
+ ].map(([label,n,sub,ico,c,idx],i)=>'<button data-metric="'+idx+'" style="--c:'+c+'">'+artwork(i)+'<span>'+icon(ico)+label+'</span><b>'+fmt(n)+'</b><small>'+sub+'</small></button>').join('')
+ const tcounts=tabs.map((_,i)=>data.rows.filter(g=>inTab(g,i)).length)
+ all('#tabs button').forEach(b=>{const i=+b.dataset.tab;if(![4,8,9].includes(i))return;let n=b.querySelector('small');if(!n){n=document.createElement('small');b.append(n)}n.textContent=i===10||i===11?"":fmt(tcounts[i])})
+ const line=el('health')
+ const paused=data.pause>Date.now()/1000
+ const status=paused?'Roblox-Pause bis '+date(data.pause):data.planned?'Abfrage · '+fmt(data.progress)+' / '+fmt(data.planned)+' IDs':'Suche läuft …'
+ line.textContent=(data.busy||paused?status:data.error||('Letzte Messung '+date(data.last)))+'   ·   '+(data.islands?fmt(data.islands)+' FN-Inseln':'Fortnite '+(data.fnerror||'ausstehend'))+(data.due&&!data.busy?'   ·   Nächster Abruf '+date(data.due):'')
+ line.parentNode.classList.toggle('ok',!!a.length&&!data.error&&!data.fnerror)
+ el('sync').disabled=false
+ el('sources').classList.toggle('warn',!!(sources.some(([,v])=>v.error)||data.discovery||data.fnQuickError||data.fnerror||data.error))
+ const genre=el('genre'),old=genre.value||saved.genre||''
+ genre.innerHTML='<option value="">Alle</option>'+[...new Set(data.rows.map(g=>g.genre))].sort().map(x=>'<option>'+esc(x)+'</option>').join('')
+ genre.value=old;render()
+ }catch(e){el('health').textContent='Cloud-Daten noch nicht verfügbar · bitte später erneut versuchen';el('health').parentNode.classList.remove('ok');console.error(e)}
+}
+function ageTab(i){return i>=4&&i<=6}
+function ageGroup(g){
+ if(!g.signal||g.stale||g.age==null||g.age<0)return null
+ return g.age<=cfg.earlyDays?4:g.age<=cfg.risingDays?5:6
+}
+function inTab(g,i){
+ if(ageTab(i))return ageGroup(g)===i
+ switch(i){
+ case 0:return true
+ case 1:return !g.stale&&g.h1>=cfg.growth&&g.players>=cfg.minimum
+ case 2:return g.age!=null&&g.age<cfg.days
+ case 3:return Date.now()/1000-g.first<86400
+ case 7:return !g.stale&&g.players>=50&&g.players<=1000
+ case 8:return !!g.burst&&g.age!=null&&g.age<=cfg.burstDays
+ case 9:return !!g.newFN?.length
+ case 12:return !g.stale&&g.score>=70
+ default:return false
+ }
+}
+function ageRange(i){
+ return i===4?'0–'+fmt(cfg.earlyDays)+' Tage':i===5?fmt(cfg.earlyDays+1)+'–'+fmt(cfg.risingDays)+' Tage':'Über '+fmt(cfg.risingDays)+' Tage'
+}
+function render(){
+ if(!data)return
+ el('releases').hidden=tab!==3
+ const special=tab===10||tab===11
+ renderDiscovery()
+ el('regular').hidden=special||tab===3
+ el('special').hidden=!special
+ if(tab===3){loadReleases();return}
+ if(special){loadBoard();return}
+ const f=Object.fromEntries(fields.map(k=>[k,el(k).value]))
+ el('extend').hidden=!f.query.trim()
+ el('extend').textContent='„'+f.query.trim()+'“ auf Roblox suchen ↗  ·  Enter'
+ const checks=[['players','min',1],['h1','rate',1],['score','floor',1],['hits','max',-1]]
+ el('filter').classList.toggle('on',fields.slice(0,5).some(k=>f[k]))
+ let rows=data.rows.filter(g=>(!watch||g.watch)&&inTab(g,tab)&&
+ (!f.genre||g.genre===f.genre)&&g.name.toLowerCase().includes(f.query.trim().toLowerCase())&&checks.every(([k,x,s])=>!f[x]||g[k]!=null&&s*g[k]>=s*Number(f[x])))
+ rows.sort((a,b)=>a.stale-b.stale||(a[key]==null)-(b[key]==null)||dir*(key==='name'?a.name.localeCompare(b.name):(a[key]??0)-(b[key]??0))||b.players-a.players)
+ all('th[data-k]').forEach(x=>{x.classList.toggle('active',x.dataset.k===key);x.textContent=x.textContent.replace(/[ ↓↑]+$/,'')+(x.dataset.k===key?(dir>0?' ↑':' ↓'):'')})
+ const hint=el('tabhint')
+ hint.textContent=({1:'Ab '+cfg.growth+' % in 1 h und '+cfg.minimum+' Spielern.',2:'Vor weniger als '+cfg.days+' Tagen auf Roblox erstellt.',8:'Bis '+cfg.burstDays+' Tage alt · Letzte 24 h · Mindestens +'+cfg.double+' % und +'+cfg.jump+' Spieler in ca. 15 oder 60 Min. Bei Start mit 0 zählt der absolute Zuwachs. Der aktuelle Stand kann abweichen.',9:'Ähnliche Fortnite-Titel, die GameRadar in den letzten 24 Stunden erstmals erfasst hat.'})[tab]||''
+ if(ageTab(tab))hint.textContent=ageRange(tab)+' seit Erstellung auf Roblox. Start bei '+fmt(cfg.low)+'–'+fmt(cfg.high)+' Spielern. 15 Min. ab +'+cfg.p15+' % und +'+cfg.n15+' Spielern oder 1 h ab +'+cfg.p60+' % und +'+cfg.n60+' Spielern.'
+ hint.hidden=!hint.textContent
+ el('more').hidden=rows.length<=limit
+ const growthCol=$('th[data-k="players"]')
+ if(growthCol&&growthCol.nextElementSibling){
+  const cell=growthCol.nextElementSibling
+  cell.textContent=ageTab(tab)||tab===8?'Zuwachs':'Verlauf · 6 h'
+  cell.onclick=ageTab(tab)||tab===8?()=>{key=ageTab(tab)?'gain':'jump';dir=-1;render()}:null
+ }
+ el('listTitle').textContent=(watch?'Watchlist · ':'')+tabs[tab]
+ el('total').textContent=fmt(rows.length)
+ $('#regular tbody').innerHTML=rows.slice(0,limit).map(row).join('')
+ paintCovers()
+ el('results').textContent=rows.length+' von '+data.rows.length+' Spielen'
+ el('empty').hidden=!!rows.length
+ if([4,5,6,8,9].includes(tab)&&!rows.length){
+  el('empty').innerHTML='<h2>Keine passenden Treffer</h2><p>Die Auswahl berücksichtigt deine Filter und die verfügbaren Messungen.</p>'
+  return
+ }
+ el('empty').innerHTML='<div class="radar"></div>'+(watch?'<h2>Keine passenden Favoriten</h2><p>Mit dem Stern speicherst du Spiele in deiner Watchlist.</p>':data.rows.length?'<h2>Keine Treffer</h2><p>Prüfe deine Filter und die benötigten Vergleichszeiträume.</p>':'<h2>'+(data.error?'Noch keine Messwerte':'Warte auf erste Messung')+'</h2><p>'+(data.error?'Der Roblox-Abruf ist fehlgeschlagen. GameRadar versucht es automatisch erneut.':'Hier erscheinen die ersten Spiele nach dem Roblox-Abruf.')+'<br>Wachstumsraten erscheinen nach 1, 6 und 24 Stunden.</p>')
+}
+function burstLabel(s){
+ return fmt(s.base)+' → '+fmt(s.end)+' · '+(s.pct==null?'+'+fmt(s.gain)+' Spieler':'+'+fmt(s.pct)+' %')
+}
+function badge(g){
+ if(g.burst&&!ageTab(tab))return '<span class="fire" title="'+date(g.burst.at)+' · '+fmt(g.burst.elapsed)+' Min.">'+burstLabel(g.burst)+'</span>'
+ const s=g.signal
+ return s?'<span class="pulse" title="'+fmt(s.base)+' → '+fmt(g.players)+' Spieler">+'+fmt(s.gain)+' · '+s.minutes+' min</span>':'—'
+}
+el('more').onclick=()=>{limit+=150;render()}
+function save(){limit=150;fields.forEach(k=>saved[k]=el(k).value);localStorage.filters=JSON.stringify(saved);render()}
+function selectTab(i,isWatch=false){
+ tab=i;watch=isWatch;limit=150;wordLimit=100;releaseOffset=0
+ key=tab===8?'jump':ageTab(tab)?'gain':tab===1?'h1':'score';dir=-1
+ all('nav button').forEach((b,j)=>b.classList.toggle('on',j===Number(watch)))
+ all('#tabs button').forEach(b=>{
+  const active=+b.dataset.tab===i
+  b.classList.toggle('on',active)
+  b.setAttribute('aria-pressed',String(active))
+ })
+ render()
+}
+el('visualToggle').onclick=()=>{const jump=tab!==0||watch;visual=jump?true:!visual;localStorage.visualRadar=visual?'on':'off';if(jump)selectTab(0);else render()}
+el('cards').onclick=e=>{
+ const b=e.target.closest('[data-metric]')
+ if(b)selectTab(+b.dataset.metric)
+}
+all('#tabs button').forEach(b=>b.onclick=()=>selectTab(+b.dataset.tab,watch&&![3,10,11].includes(+b.dataset.tab)))
+all('nav button').forEach((b,i)=>b.onclick=()=>selectTab(0,i===1))
+all('th[data-k]').forEach(x=>x.onclick=()=>{dir=x.dataset.k===key?-dir:['name','age','hits'].includes(x.dataset.k)?1:-1;key=x.dataset.k;render()})
+el('filters').oninput=el('query').oninput=save
+el('filters').onsubmit=e=>e.preventDefault()
+el('filters').onreset=()=>{el('query').value='';setTimeout(save)}
+el('filter').onclick=()=>el('filters').hidden=!el('filters').hidden
+el('sync').onclick=async()=>{if(window.GAMERADAR_CLOUD){await load();toast('Letzten veröffentlichten Stand geladen. Der Sammler läuft automatisch.');return}
+ const waiting=data?.searchDue>Date.now()/1000
+ if(await post('refresh'))toast(waiting?'Spielerzahlen werden aktualisiert · Stichwortsuche ab '+date(data.searchDue):'Abruf gestartet')
+}
+el('modal').onclose=()=>{seq++;searchSeq++}
+el('close').onclick=()=>el('modal').close()
+function modal(s){el('content').innerHTML=s;if(!el('modal').open)el('modal').showModal()}
+el('add').onclick=()=>{
+ modal('<h2>Spiel verfolgen</h2><p>Roblox-Spiel-URL oder Universe-ID eingeben. Das Spiel wird in deine Watchlist aufgenommen.</p><input id="url" placeholder="https://www.roblox.com/games/…"><button class="primary" id="go">Hinzufügen</button>')
+ el('go').onclick=async()=>{if(await post('add',{value:el('url').value}))el('modal').close()}
+}
+el('settings').onclick=()=>{
+ if(!data)return
+ modal('<h2>Discord-Alarme</h2><p>'+(data.hook?'Webhook hinterlegt':'Kein Webhook hinterlegt')+' · '+esc(data.notify||'Noch kein Alarm')+'</p><label>Webhook-URL · lokal im Klartext gespeichert<input id="hook" type="password" autocomplete="off" placeholder="Leer lassen zum Beibehalten"></label><label>Opportunity Score ab<input id="limit" type="number" min="0" max="100" value="'+data.threshold+'"></label><label><input id="only" type="checkbox" '+(data.only?'checked':'')+'> Nur Watchlist</label><label>New Releases · Spielergrenze (0 = aus)<input type="number" min="0" max="100000000" id="releaseGoal" placeholder="z. B. 100" value="'+(data.releaseGoal||0)+'"></label><p>Einmal beim Überschreiten in den ersten 24 Stunden seit Fund. Die Watchlist-Auswahl gilt auch hier.</p><label><input id="remove" type="checkbox"> Webhook löschen</label><p>Maximal 8 Treffer je Abruf. Pro Spiel mindestens 6 Stunden Pause.</p><button class="primary" id="set">Speichern</button> <button id="test">Gespeicherten Webhook testen</button>')
+ el('set').onclick=async()=>{if(await post('settings',{releaseGoal:el('releaseGoal').value||0,hook:el('hook').value,threshold:el('limit').value,only:el('only').checked,remove:el('remove').checked}))el('modal').close()}
+ el('test').onclick=async()=>{if(await post('test'))toast('Test gesendet')}
+}
+el('info').onclick=()=>modal('<h2>Datenquellen & Score</h2><p>Roblox Explore, Suche und Games · letzte Messung '+date(data.last)+' · '+fmt(data.count)+' Spiele<br>'+esc(data.error||'')+'</p><p>Je Runde bis zu 5.000 Spiele, abhängig von Zeitbudget und API-Limits. Die Watchlist wird nur in diesem Browser gespeichert. Der Katalog behält auch ältere Messungen. Zuwachs zeigt die absolute Änderung für Frühstarter.</p><p>Epic Fortnite Data API · '+fmt(data.islands)+' öffentliche Inseln im lokalen Teilkatalog · Neue Inseln geprüft '+date(data.fnQuick)+' · Großer Abgleich '+date(data.epic)+'<br>'+esc(data.fnerror||'')+'</p><p>Der Vergleich sucht die bereinigten Titelbegriffe in gleicher Reihenfolge und filtert unpassende Kampf- und Trainingsmodi. Ähnliche Konzepte zählen separat und beeinflussen weder Score noch „Neue Konkurrenz“. Auch bei null Treffern kann es Konkurrenz geben.</p><p>Wachstum bringt bis zu 50 Punkte, Spielerzahl 20, Alter 15 und wenige Inseltreffer 15. Fehlende Komponenten geben keine Punkte. Vor der ersten Wachstumsrate bleibt der Score offen.</p><p>„Neu erstellt“ nutzt das Roblox-Erstellungsdatum. Die Veröffentlichung kann später erfolgt sein. „Neu entdeckt“ sortiert nach der ersten direkten Messung in GameRadar. Das genaue Veröffentlichungsdatum ist unbekannt.</p>')
+$('#regular tbody').onclick=e=>{
+ let tr=e.target.closest('tr');if(!tr)return
+ let id=+tr.dataset.id,g=data.rows.find(x=>x.id===id)
+ if(e.target.closest('button'))return post('watch',{id})
+ showGame(g)
+}
+function showGame(g){
+ const id=g.id
+ modal('<div class="game focus">'+avatar(g)+'<div><small>'+esc(g.genre)+'</small><h2>'+esc(g.name)+'</h2></div></div>'+(g.signal?'<p class="pulse">'+(tabs[ageGroup(g)]||'Wachstum · Alter unbekannt')+' · '+fmt(g.signal.base)+' → '+fmt(g.players)+' Spieler · +'+fmt(g.signal.pct)+' % in ca. '+g.signal.minutes+' Min.</p>':'')+(g.burst?'<p class="fire">Explosion · '+burstLabel(g.burst)+' in '+fmt(g.burst.elapsed)+' Min. · '+date(g.burst.at)+'</p>':'')+'<p>'+fmt(g.players)+' Spieler · Stand '+date(g.seen)+'<br>Erstellt '+date(g.created)+' · Entdeckt '+date(g.first)+'</p><div class="line" id="ranges">'+[6,24,168,720].map(h=>'<button data-h="'+h+'">'+(h>24?h/24+' T':h+' h')+'</button>').join('')+'</div><canvas></canvas><p id="tip"></p><h3>Fortnite · '+fmt(g.hits)+' Titeltreffer</h3>'+islands(g)+'<p><a target="_blank" rel="noreferrer" href="https://www.roblox.com/games/'+g.place+'">Auf Roblox öffnen ↗</a></p><button id="analysisCopy" data-copy-game="'+id+'">Analyse-Prompt kopieren</button>')
+ el('analysisCopy').onclick=()=>copyBrief(g)
+ paintCovers();loadIslands(g,el('islandList'))
+ all('#ranges button').forEach(b=>b.onclick=()=>chart(id,b));el('ranges').children[1].click()
+}
+async function chart(id,b){
+ const ticket=++seq
+ all('#ranges button').forEach(x=>x.classList.toggle('on',x===b))
+ let pts
+ try{pts=await (await radarFetch('/history/'+id+'/'+b.dataset.h)).json()}
+ catch{if(seq===ticket&&el('tip'))el('tip').textContent='Verlauf nicht erreichbar';return}
+ if(seq!==ticket||!$('canvas'))return
+ const cv=$('canvas'),ctx=cv.getContext('2d'),w=cv.clientWidth,h=210
+ cv.width=w*2;cv.height=h*2;ctx.scale(2,2);cv.onpointermove=null
+ if(!pts.length){el('tip').textContent='Keine Messung im Zeitraum';return}
+ const vals=pts.map(p=>p[1]),lo=Math.min(...vals),hi=Math.max(...vals),t0=pts[0][0],span=pts.at(-1)[0]-t0||1
+ const x=t=>68+(w-82)*(t-t0)/span,y=n=>hi===lo?102:177-151*(n-lo)/(hi-lo)
+ function draw(i){
+ ctx.clearRect(0,0,w,h);ctx.fillStyle='#8491a6';ctx.font='11px Consolas'
+ for(let n of new Set([lo,Math.round((lo+hi)/2),hi])){ctx.fillText(fmt(n),0,y(n)+4);ctx.fillRect(64,y(n),w-68,.35)}
+ ctx.beginPath();ctx.strokeStyle='#ab9aff';ctx.lineWidth=2
+ pts.forEach(([t,n],j)=>{if(!j||t-pts[j-1][0]>1250)ctx.moveTo(x(t),y(n));else ctx.lineTo(x(t),y(n))});ctx.stroke()
+ let [t,n]=pts[i];ctx.fillRect(x(t),8,1,180);ctx.fillStyle='#ab9aff';ctx.beginPath();ctx.arc(x(t),y(n),4,0,Math.PI*2);ctx.fill()
+ ctx.fillText(date(t0),55,205);if(w>300)ctx.fillText(date(pts.at(-1)[0]),w-105,205)
+ el('tip').textContent=date(t)+' · '+fmt(n)+' Spieler · '+pts.length+' Messpunkte'
+ }
+ cv.onpointermove=e=>draw(pts.reduce((a,p,i)=>Math.abs(x(p[0])-e.offsetX)<Math.abs(x(pts[a][0])-e.offsetX)?i:a,0))
+ draw(pts.length-1)
+}
+let searchSeq=0
+function searchRow(g){
+ const indexed=g.place==null
+ const action=indexed?'<button data-verify="'+g.id+'" title="Bei Roblox prüfen">Prüfen</button>':g.id?'<button data-star="'+g.id+'" class="'+(g.watch?'gold':'')+'" aria-label="Watchlist">'+(g.watch?'★':'☆')+'</button>':'<button data-verify="https://www.roblox.com/games/'+g.place+'">Prüfen</button>'
+ const title=indexed?esc(g.name):'<a target="_blank" rel="noreferrer" href="https://www.roblox.com/games/'+g.place+'">'+esc(g.name)+' ↗</a>'
+ const meta=indexed?'Suchindex · noch ohne Messung':(g.creator?'Von '+esc(g.creator)+' · ':'')+fmt(g.players)+' Spieler'+(g.visits==null?'':' · '+fmt(g.visits)+' Besuche')+' · '+date(g.seen)
+ return '<div class="entry">'+action+'<div><b>'+title+'</b><br><small>'+meta+'</small></div>'+(g.id&&!indexed?'<button data-show="'+g.id+'">Details</button>':'')+'</div>'
+}
+function openSearch(initial='',submit=false){
+ modal('<h2>Roblox durchsuchen</h2><p>Spielname oder ID im veröffentlichten Katalog suchen.</p><form id="lookupForm"><input type="search" required maxlength="400" id="lookup" autocomplete="off" placeholder="Spiel oder @Benutzername"><button class="primary" id="lookupGo">Suchen</button></form><small>Der Katalog wird automatisch auf GitHub aktualisiert. ★ speichert einen Favoriten in diesem Browser.</small><p id="lookupStatus"></p><div id="remote"></div><button hidden id="lookupMore">Mehr Treffer laden</button><h3>Lokaler Katalog &amp; Suchindex</h3><div id="found"></div>')
+ const input=el('lookup'),list=el('found'),online=el('remote'),msg=el('lookupStatus'),more=el('lookupMore'),go=el('lookupGo')
+ let delay,localSeq=0,cursor='',session='',hits=[],localRows=[]
+ input.value=initial
+ const current=()=>input.isConnected&&el('modal').open
+ function paint(){
+  online.innerHTML=hits.map(searchRow).join('')
+  const ids=new Set(hits.flatMap(g=>['u'+g.id,'p'+g.place]))
+  const rows=localRows.filter(g=>!ids.has('u'+g.id)&&!ids.has('p'+g.place))
+  list.innerHTML=(localRows.length>100?'<small>Bis zu 100 lokale Treffer</small>':'')+rows.slice(0,100).map(searchRow).join('')||(hits.length?'Keine weiteren lokalen Treffer.':'Keine passenden Katalogtreffer.')
+ }
+ async function local(){
+  const req=++localSeq
+  try{
+   const q=input.value.trim().split('?')[0]
+   const res=await radarFetch('/catalog?q='+encodeURIComponent(q))
+   if(!res.ok)throw Error()
+   const rows=await res.json()
+   if(req!==localSeq||!current())return
+   localRows=rows;paint()
+  }catch{if(req===localSeq)list.textContent='Katalog derzeit nicht verfügbar'}
+ }
+ async function search(append=false,verify=''){
+  const q=verify||input.value.trim()
+  if(!q||go.disabled)return
+  const req=++searchSeq
+  if(!append){cursor='';session='';hits=[];paint()}
+  go.disabled=true;more.hidden=true;msg.textContent='Katalog wird durchsucht …'
+  try{
+   const res=await radarFetch('/lookup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q,cursor:verify?'':cursor,session:verify?'':session})})
+   const v=await res.json()
+   if(req!==searchSeq||!current())return
+   if(!res.ok)throw Error(v.error||'Suche fehlgeschlagen')
+   if(!verify){cursor=v.cursor;session=v.session}
+   hits=[...new Map([...hits,...v.rows].map(g=>[g.id,g])).values()]
+   msg.textContent=(v.rows.length?fmt(hits.length)+' Treffer · '+fmt(v.added)+' neu gespeichert': 'Keine weiteren Katalogtreffer.')+(v.warning?' · '+v.warning:'')
+   paint();local();load()
+  }catch(e){if(req===searchSeq)msg.textContent=e.message}
+  finally{if(req===searchSeq){go.disabled=false;more.hidden=!cursor}}
+ }
+ el('lookupForm').onsubmit=e=>{e.preventDefault();search()}
+ more.onclick=()=>search(true)
+ input.oninput=()=>{
+  searchSeq++;localSeq++;go.disabled=false;hits=[];cursor='';session='';more.hidden=true
+  msg.textContent='';online.innerHTML='';clearTimeout(delay);delay=setTimeout(local,180)
+ }
+ list.onclick=online.onclick=async e=>{
+  const b=e.target.closest('button');if(!b)return
+  if(b.dataset.verify)return search(true,b.dataset.verify)
+  if(b.dataset.star){
+   b.disabled=true
+   if(await post('watch',{id:b.dataset.star})){
+    for(const g of hits)if(g.id===+b.dataset.star)g.watch=!g.watch
+    await local()
+   }
+   b.disabled=false
+  }
+  if(b.dataset.show){
+   const id=+b.dataset.show
+   try{
+    const r=await radarFetch('/game/'+id)
+    if(!r.ok)throw Error()
+    const g=await r.json()
+    if(current())showGame(g)
+   }catch{msg.textContent='Details sind momentan nicht verfügbar.'}
+  }
+ }
+ input.focus();local();if(submit)search()
+}
+el('catalog').onclick=el('globalFind').onclick=()=>openSearch()
+el('extend').onclick=()=>openSearch(el('query').value.trim(),true)
+el('query').onkeydown=e=>{if(e.key==='Enter'&&el('query').value.trim()){e.preventDefault();el('extend').click()}}
+
+let boardSeq=0,boardRows=[],wordLimit=100,boardTab=-1
+function boardLink(g){
+ const live=g.id&&data.rows.find(x=>x.id===g.id)
+ return live?'<button class="linked" data-game="'+g.id+'">'+avatar(live)+esc(g.name)+'</button>':'<a target="_blank" rel="noreferrer" href="https://www.roblox.com/games/'+g.place+'">'+esc(g.name)+' ↗</a>'
+}
+function openBoardGame(e){
+ const b=e.target.closest('[data-game]')
+ if(!b)return
+ const g=data.rows.find(x=>x.id===+b.dataset.game)
+ if(g){showGame(g)}
+}
+async function loadBoard(){
+ const id=++boardSeq,top=tab===11,mode=tab
+ el('boardTitle').textContent=tabs[mode]
+ el('wordSearch').hidden=el('sortTrend').hidden=el('nextWords').hidden=top
+ if(boardTab!==mode){boardRows=[];el('board').innerHTML='';el('boardHint').textContent='Lade Daten …';boardTab=mode}
+ try{
+  const res=await radarFetch(top?'/top':'/trends')
+  if(!res.ok)throw Error()
+  const v=await res.json()
+  if(id!==boardSeq||mode!==tab)return
+  if(top){
+   el('boardHint').textContent=v.source+' · Abruf '+date(v.stamp)+' · Nach gleichzeitigen Spielern · alle 15 Min.'+(data.rolError?' · Rolimon’s '+data.rolError:'')
+   el('board').innerHTML=v.rows.length?'<table><thead><tr><th>Platz</th><th>Spiel</th><th>Spieler</th><th>1 h*</th><th>24 h*</th></tr></thead><tbody>'+v.rows.map((g,i)=>{
+    const x=data.rows.find(a=>a.id===g.id&&!a.stale)
+    return '<tr><td><b class="position">'+(i+1)+'</b></td><td>'+boardLink(g)+'</td><td class="players">'+fmt(g.players)+'</td><td>'+pct(g.h1??x?.h1)+'</td><td>'+pct(g.h24??x?.h24)+'</td></tr>'
+   }).join('')+'</tbody></table><p>* Wachstum aus Rolimon’s-Verläufen oder eigenen Roblox-Messungen. Der Messzeitpunkt kann leicht abweichen.</p>':'<p>Noch keine aktuellen Messungen.</p>'
+   paintCovers()
+  }else{
+   boardRows=v
+   el('boardHint').textContent='Spieler je Titelbegriff · letzte 20 Min. · Ab zwei Spielen im Katalog. Allgemeine Genres sind ausgeblendet. Klicke auf ein Wort, um die Spiele dahinter zu sehen.'
+   drawWords()
+  }
+ }catch{if(id===boardSeq){boardRows=[];el('board').innerHTML='';el('boardHint').textContent='Abruf fehlgeschlagen · erneuter Versuch in 15 Sekunden'}}
+}
+function drawWords(){
+ const key=el('sortTrend').value||'players',query=el('wordSearch').value.trim().toLowerCase()
+ const items=boardRows.filter(v=>v.word.includes(query)&&(key!=='hot'||v.hot))
+ const value=x=>key==='hot'?x.gain:key==='gain'&&!x.paired||key==='players'&&!x.live?-Infinity:x[key]??-Infinity
+ items.sort((a,b)=>value(b)-value(a)||b.players-a.players||a.word.localeCompare(b.word))
+ el('nextWords').hidden=items.length<=wordLimit
+ const shown=items.slice(0,wordLimit)
+ const max=Math.max(1,...shown.map(x=>x.players))
+ const heading=key==='players'?'Spieler ↓':'Spieler'
+ el('board').innerHTML=items.length?'<table><thead><tr><th>#</th><th>Trendwort</th><th>'+heading+'</th><th>Spiele · aktuell / gesamt</th><th>Δ Spieler · 1 h</th><th>1 h</th><th title="Anzahl der Spiele mit Vergleichsmessung">Verglichen</th></tr></thead><tbody>'+shown.map((x,i)=>
+ '<tr data-word="'+esc(x.word)+'"><td><b class="position">'+(i+1)+'</b></td><td><b>'+esc(x.word)+'</b> '+(x.hot?'<span class="pulse">Im Aufwind</span>':'')+'<i class="wordLine" style="width:'+(100*x.players/max)+'%"></i></td><td class="players">'+fmt(x.live?x.players:null)+'</td><td>'+fmt(x.live)+' <span class="muted">/ '+fmt(x.count)+'</span></td><td>'+(x.paired?(x.gain>0?'+':'')+fmt(x.gain):'—')+'</td><td>'+pct(x.rate)+'</td><td>'+fmt(x.paired)+'</td></tr>').join('')+'</tbody></table><p>Die Balken zeigen die Spielerzahl. Der 1-h-Vergleich berücksichtigt nur Spiele mit beiden Messungen. Im Aufwind ab +10 % und +50 Spielern, wenn mindestens drei Spiele und mehr als die Hälfte der verglichenen Titel wachsen.</p>':'<p>Keine passenden Trendwörter. Für Wachstum sind Vergleichsmessungen nötig.</p>'
+}
+el('wordSearch').oninput=el('sortTrend').onchange=()=>{wordLimit=100;drawWords()}
+el('nextWords').onclick=()=>{wordLimit+=100;drawWords()}
+el('board').onclick=async e=>{
+ const tr=e.target.closest('[data-word]')
+ if(!tr)return openBoardGame(e)
+ const word=tr.dataset.word
+ const group=boardRows.find(x=>x.word===word)
+ const share=group?.players?'<p>'+fmt(group.players)+' Spieler · '+fmt(Math.round(100*group.largest/group.players))+' % davon im größten Spiel</p>':''
+ modal('<h2>'+esc(word.charAt(0).toUpperCase()+word.slice(1))+'</h2>'+share+'<div id="members">Lade Spiele …</div>')
+ const list=el('members')
+ try{
+  const members=await (await radarFetch('/trend?word='+encodeURIComponent(word))).json()
+  list.innerHTML=members.map(g=>'<div class="entry">'+boardLink(g)+'<div class="space"></div><small>'+fmt(g.players)+' Spieler</small></div>').join('')
+  list.onclick=openBoardGame;paintCovers()
+ }catch{list.textContent='Spiele konnten nicht geladen werden.'}
+}
+
+let releaseRows=[],releaseOffset=0,releaseMode='first',releaseSeq=0,releaseTimer
+function duration(stamp,t){
+ if(stamp==null||stamp>t)return '—'
+ const m=Math.floor((t-stamp)/60)
+ return m<1?'Jetzt':m<60?m+' Min.':m<1440?Math.floor(m/60)+' Std. '+m%60+' Min.':fmt(Math.floor(m/1440))+' T'
+}
+function releaseRow(g,t){
+ const change=g.delta==null?'—':(g.delta>0?'+':'')+fmt(g.delta)
+ return '<tr data-id="'+g.id+'"><td><button class="'+(g.watch?'gold':'')+'" aria-label="Watchlist umschalten">'+icon('star')+'</button></td><td><div class="game">'+avatar(g)+'<div class="name"><b>'+esc(g.name)+'</b><small>'+esc(g.genre)+' · '+esc(g.source||'Roblox')+'</small></div></div></td><td title="'+date(g.first)+'">'+duration(g.first,t)+'</td><td title="'+date(g.created)+'">'+duration(g.created,t)+'</td><td class="players">'+fmt(g.players)+'</td><td class="'+(g.delta>0?'up':g.delta<0?'down':'')+'">'+change+'</td><td>'+fmt(g.hits)+'</td><td title="'+date(g.seen)+'" class="'+(g.stale?'oldSample':'muted')+'">'+(g.stale?'Veraltet · ':'')+duration(g.seen,t)+'</td></tr>'
+}
+async function loadReleases(){
+ const ticket=++releaseSeq,created=releaseMode==='created'
+ const option=el('createdDays')
+ option.value=String(cfg.days*24);option.textContent='Letzte '+cfg.days+' Tage'
+ const params=new URLSearchParams({by:releaseMode,offset:releaseOffset,hours:el('releaseWindow').value||24,q:el('releaseSearch').value,genre:el('releaseGenre').value,min:el('releaseMin').value,max:el('releaseMax').value})
+ el('foundHead').textContent=created?'Entdeckt':'Entdeckt ↓'
+ el('createdHead').textContent=created?'Alter ↑':'Alter'
+ el('releaseHint').textContent=(created?'Nach Roblox-Erstellung. Auch später veröffentlichte Projekte können älter sein.':'Nach erster Roblox-Messung in GameRadar. Auch ältere Spiele können neu auftauchen.')+' Kein bestätigtes Veröffentlichungsdatum. „Seit Fund“ zeigt die Änderung zur ersten Messung.'
+ try{
+  const res=await radarFetch('/releases?'+params)
+  if(!res.ok)throw Error()
+  const v=await res.json()
+  if(ticket!==releaseSeq||tab!==3)return
+  if(v.offset>=v.total&&v.offset>0){releaseOffset=0;return loadReleases()}
+  const sel=el('releaseGenre'),prev=sel.value
+  const options='<option value="">Alle Genres</option>'+v.genres.map(g=>'<option>'+esc(g)+'</option>').join('')
+  if(sel.dataset.options!==options){sel.innerHTML=options;sel.dataset.options=options;sel.value=prev}
+  releaseRows=v.rows
+  el('releaseCount').textContent=fmt(v.total)
+  el('scanStatus').textContent=(v.warning?'Suche · '+v.warning:'Letzte Suche '+date(v.scan))+' · '+(v.due>v.now?'Nächste ab '+date(v.due):'Suche fällig')
+  el('releaseRows').innerHTML=v.rows.map(g=>releaseRow(g,v.now)).join('')
+  el('releaseEmpty').hidden=!!v.total
+  el('releaseEmpty').textContent='Keine Treffer. Prüfe den Zeitraum und die Filter.'
+  el('releasePage').textContent=v.total?fmt(v.offset+1)+'–'+fmt(v.offset+v.rows.length)+' von '+fmt(v.total):'0 Spiele'
+  el('prevRelease').disabled=!v.offset
+  el('nextRelease').disabled=v.offset+v.rows.length>=v.total
+  paintCovers()
+ }catch{
+  if(ticket!==releaseSeq)return
+  el('scanStatus').textContent='Abruf fehlgeschlagen · Filter prüfen'
+  el('releaseRows').innerHTML='';el('releaseCount').textContent='—';el('releasePage').textContent=''
+ }
+}
+function releaseFilter(){
+ releaseOffset=0;releaseSeq++;clearTimeout(releaseTimer)
+ releaseTimer=setTimeout(loadReleases,200)
+}
+for(const k of ['releaseGenre','releaseWindow','releaseSearch','releaseMin','releaseMax'])el(k).oninput=releaseFilter
+function setReleaseMode(mode){
+ releaseMode=mode
+ for(const [id,active] of [['foundMode',mode==='first'],['createdMode',mode==='created']]){
+  el(id).classList.toggle('on',active);el(id).setAttribute('aria-pressed',String(active))
+ }
+ releaseOffset=0;loadReleases()
+}
+el('foundMode').onclick=()=>setReleaseMode('first')
+el('createdMode').onclick=()=>setReleaseMode('created')
+el('clearRelease').onclick=()=>{
+ for(const k of ['releaseGenre','releaseSearch','releaseMin','releaseMax'])el(k).value=''
+ el('releaseWindow').value='24';releaseFilter()
+}
+el('prevRelease').onclick=()=>{releaseOffset=Math.max(0,releaseOffset-100);loadReleases()}
+el('nextRelease').onclick=()=>{releaseOffset+=100;loadReleases()}
+el('releaseRows').onclick=e=>{
+ const tr=e.target.closest('tr');if(!tr)return
+ const g=releaseRows.find(x=>x.id===+tr.dataset.id)
+ if(!g)return
+ if(e.target.closest('button'))return post('watch',{id:g.id})
+ showGame(g)
+}
+// The discovery view is an additional reading surface, not a catalog filter.
+const previewCache=new Map();let previewInFlight=false,discoverySignature=''
+function orderGames(rows,key){return rows.slice().sort((a,b)=>(b[key]??-Infinity)-(a[key]??-Infinity)||b.players-a.players||a.id-b.id)}
+function discoveryGroups(rows){
+ const fresh=rows.filter(g=>!g.stale),recent=Date.now()/1000-86400
+ return [
+  {name:'Breakout Radar',desc:'Stärkste erkannte Spielersprünge',icon:'fire',tone:'hot',tab:8,rows:orderGames(fresh.filter(g=>inTab(g,8)),'jump')},
+  {name:'Frisch entdeckt',desc:'Erste bestätigte Messung in den letzten 24 h',icon:'spark',tone:'cyan',tab:3,rows:orderGames(fresh.filter(g=>g.first>=recent),'first')},
+  {name:'Auf dem Vormarsch',desc:'Kleine Spiele mit Wachstumspotenzial',icon:'trend',tone:'mint',tab:7,rows:orderGames(fresh.filter(g=>inTab(g,7)&&g.h1>0),'h1')},
+  {name:'Top-Chancen',desc:'Hoher Opportunity Score',icon:'gem',tone:'violet',tab:12,rows:orderGames(fresh.filter(g=>inTab(g,12)),'score')}
+ ]
+}
+function media(g){return '<div class="game-media" data-preview="'+g.id+'" style="--h:'+((g.id*47)%360)+'"><span class="media-fallback">'+avatar(g)+'</span></div>'}
+function discoveryCard(g){
+ return '<div class="discovery-card"><button class="card-open" data-discover-game="'+g.id+'" aria-label="Details zu '+esc(g.name)+'">'+media(g)+'<div class="card-body"><b>'+esc(g.name)+'</b><small>'+esc(g.genre||'Genre unbekannt')+'</small><div class="card-stats"><span>'+icon('users')+' '+fmt(g.players)+'</span><span>'+pct(g.h1)+' <small>1 h</small></span></div></div></button><button class="card-watch '+(g.watch?'gold':'')+'" data-discover-watch="'+g.id+'" title="Watchlist umschalten" aria-label="Watchlist umschalten">'+icon('star')+'</button></div>'
+}
+function renderDiscovery(){
+ const node=el('discovery');const active=visual&&tab===0&&!watch
+ node.hidden=!active;el('visualToggle').setAttribute('aria-pressed',String(active));el('visualToggle').innerHTML=icon('grid')+(active?'Visuell ✓':'Visuell');
+ if(!active)return
+ const groups=discoveryGroups(data.rows),fresh=data.rows.filter(g=>!g.stale),candidates=orderGames(fresh.filter(g=>g.score!=null&&g.h1>0),'score').slice(0,5)
+ const backup=orderGames(fresh.filter(g=>g.players>0),'players').slice(0,5),pick=candidates.length?candidates:backup
+ let g=pick.find(x=>x.id===featuredId)||pick[0];featuredId=g?.id??null
+ const signature=JSON.stringify([featuredId,pick.map(x=>[x.id,x.name]),g,groups.map(x=>[x.name,x.rows.length,x.rows.slice(0,4)])]);if(signature===discoverySignature){paintPreviews();return}discoverySignature=signature
+ const hero=g?'<div class="feature"><div class="feature-media">'+media(g)+'<span class="feature-eyebrow">'+icon(candidates.length?'gem':'radar')+' '+(candidates.length?'Top-Chance':'Aktuell im Radar')+'</span></div><div class="feature-content"><div class="feature-top"><span class="feature-label">'+(candidates.length?'Opportunity Score':'Spielerstand')+'</span><span class="hero-score">'+(candidates.length?fmt(g.score)+'/100':fmt(g.players))+'</span></div><h2>'+esc(g.name)+'</h2><p>'+esc(g.genre||'Genre unbekannt')+' · '+(g.age==null?'Alter unbekannt':fmt(g.age)+' Tage alt')+'</p><div class="feature-stats"><div><b>'+fmt(g.players)+'</b><small>Spieler jetzt</small></div><div><b>'+pct(g.h1)+'</b><small>1 h Wachstum</small></div><div><b>'+fmt(g.hits)+'</b><small>FN-Titeltreffer</small></div></div><div class="feature-graph"><small>Spielerverlauf · 6 h</small>'+spark(g,'feature')+'</div><div class="feature-actions"><button class="primary" data-discover-game="'+g.id+'">Details &amp; Analyse</button><button data-discover-watch="'+g.id+'" class="'+(g.watch?'gold':'')+'">'+icon('star')+' '+(g.watch?'Gespeichert':'Merken')+'</button></div></div></div><div class="feature-choices" aria-label="Empfehlung wechseln">'+pick.map(x=>'<button data-feature="'+x.id+'" aria-pressed="'+(x.id===featuredId)+'">'+avatar(x)+'<span>'+esc(x.name)+'</span></button>').join('')+'</div>':'<div class="feature feature-empty"><div class="radar"></div><h2>Warte auf aktuelle Messungen</h2><p>Die Empfehlungen erscheinen, sobald GameRadar echte Spielerzahlen erfasst.</p></div>'
+ node.innerHTML='<div class="discovery-heading"><div><h2>Entdecken</h2><p>Aktuelle Signale · unabhängig von den Tabellenfiltern.</p></div><button data-show-table>Zur Spielliste ↓</button></div>'+hero+'<div class="discovery-groups">'+groups.map(group=>'<section class="discovery-group '+group.tone+'"><div class="group-head"><div><h3>'+icon(group.icon)+' '+group.name+' <span>'+fmt(group.rows.length)+'</span></h3><p>'+group.desc+'</p></div><button data-group-tab="'+group.tab+'">Alle ansehen →</button></div>'+(group.rows.length?'<div class="game-grid">'+group.rows.slice(0,4).map(discoveryCard).join('')+'</div>':'<div class="group-empty">Noch keine passenden aktuellen Messungen.</div>')+'</section>').join('')+'</div>'
+ paintPreviews()
+}
+function paintPreviews(){
+ if(typeof window==='undefined')return
+ const nodes=all('#discovery [data-preview]'),missing=[]
+ for(const n of nodes){const k=n.dataset.preview,cache=previewCache.get(k)
+  if(cache&&cache.expires>Date.now()){if(cache.url&&!n.querySelector(':scope > img')){const im=new Image();im.alt='';im.loading='lazy';im.referrerPolicy='no-referrer';im.onerror=()=>{im.remove();previewCache.set(k,{url:null,expires:Date.now()+600000})};im.src=cache.url;n.append(im)}}else missing.push(k)
+ }
+ if(!missing.length||previewInFlight)return
+ previewInFlight=true;const batch=[...new Set(missing)].slice(0,25)
+ radarFetch('/previews?'+batch.join(',')).then(r=>{if(!r.ok)throw Error();return r.json()}).then(m=>{batch.forEach(k=>previewCache.set(k,{url:m[k]||null,expires:Date.now()+(m[k]?21600000:600000)}))}).catch(()=>{batch.forEach(k=>previewCache.set(k,{url:null,expires:Date.now()+60000}))}).finally(()=>{previewInFlight=false;paintPreviews()})
+}
+function analysisBrief(g){
+ return 'Analysiere das allgemeine Spielprinzip dieses Roblox-Spiels als Inspiration für eine eigenständige UEFN-Insel: '+g.name+'\nRoblox: https://www.roblox.com/games/'+g.place+'\nGenre: '+(g.genre||'unbekannt')+'\nMessung '+date(g.seen)+': '+fmt(g.players)+' gleichzeitige Spieler; 1h-Wachstum '+(g.h1==null?'unbekannt':g.h1+'%')+'; Opportunity Score '+fmt(g.score)+'.\nErkläre die vermutete Core Loop, Progression, Multiplayer-, Economy- und Retention-Systeme. Kennzeichne nicht bestätigte Mechaniken. Schlage eine technisch machbare, visuell eigenständige Fortnite-Version mit eigenen Assets, Namen und Levels vor. Liste offene Gameplay-Fragen für eine Videoanalyse, Verse-/Device-Aufgaben, Testkriterien und mögliche Fortnite-Konkurrenz. Keine exakte Kopie des Originals.'
+}
+async function copyBrief(g){try{await navigator.clipboard.writeText(analysisBrief(g));toast('Analyse-Prompt kopiert')}catch{toast('Zwischenablage nicht verfügbar')}}
+el('discovery').onclick=e=>{const b=e.target.closest('button');if(!b)return
+ if(b.hasAttribute('data-show-table')){el('regular').scrollIntoView({behavior:'smooth'});return}
+ if(b.dataset.feature){featuredId=+b.dataset.feature;renderDiscovery();paintCovers();return}
+ if(b.dataset.groupTab)return selectTab(+b.dataset.groupTab)
+ if(b.dataset.discoverWatch)return post('watch',{id:+b.dataset.discoverWatch})
+ if(b.dataset.discoverGame){const g=data.rows.find(x=>x.id===+b.dataset.discoverGame);if(g)showGame(g)}
+}
+
+load();setInterval(load,60000)
+
+function islands(g){
+ if(g.hits===null)return 'Kein Vergleich verfügbar'
+ const related=g.related||[]
+ if(!g.matches.length&&!related.length)return 'Keine passenden Titel im lokalen Teilkatalog.'
+ const cards=items=>items.map(([code,title])=>'<div class="island"><a target="_blank" rel="noopener noreferrer" href="https://fortnite.gg/island/'+code+'"><b>'+(g.newFN?.includes(code)?'NEU · ':'')+esc(title)+'</b><span>'+code+' ↗</span></a><div class="day">Warte auf Tageswerte …</div></div>').join('')
+ return '<div id="islandList"><small>'+(g.hits?g.matches.length+' von '+g.hits+' · ':'')+'Tageswerte von Epic · Links öffnen Fortnite.gg</small>'+
+ cards(g.matches)+(related.length?'<h3>Ähnliche Konzepte</h3><small>Nach Titel und Spielthema · ohne Einfluss auf den Score</small>'+cards(related):'')+'</div>'
+}
+function dayStats(d){
+ if(!d.day)return esc(d.message||'Keine Tageswerte verfügbar')
+ return '<div class="metrics">'+[['Peak CCU',d.peakCCU],['Ø Min./Spieler',d.averageMinutesPerPlayer],['Favoriten / 1.000 Spieler',d.favRate]].map(([k,v])=>'<div><small>'+k+'</small><b>'+fmt(v)+'</b></div>').join('')+'</div><small>'+esc(d.day.split('-').reverse().join('.'))+' UTC'+(d.partial?' · laufender Tag':'')+'</small>'
+}
+async function loadIslands(g,list){
+ if(!list)return
+ const cells=list.querySelectorAll('.day')
+ for(const [i,[code]] of [...g.matches,...(g.related||[])].entries()){
+  if(!list.isConnected||!el('modal').open)return
+  try{
+   const r=await radarFetch('/island/'+code)
+   if(!r.ok)throw Error()
+   const d=await r.json()
+   cells[i].innerHTML=dayStats(d)
+   if(d.message?.startsWith('HTTP 429')){
+    for(let j=i+1;j<cells.length;j++)cells[j].textContent='Abruflimit erreicht · später erneut öffnen'
+    return
+   }
+  }catch{cells[i].textContent='Tageswerte gerade nicht erreichbar'}
+ }
+}
+
+el('rules').onclick=()=>{
+ const names={earlyDays:'Frühstarter bis Tag',risingDays:'Aufsteiger bis Tag',low:'Alle drei · Spieler vorher ab',high:'Spieler vorher bis',p15:'15 Min. · mindestens %',n15:'15 Min. · zusätzliche Spieler',p60:'1 h · mindestens %',n60:'1 h · zusätzliche Spieler',growth:'Wachstum · mindestens % in 1 h',minimum:'Wachstum · aktuelle Spieler ab',days:'Neu erstellt · Tage',burstDays:'Explosion · maximales Alter in Tagen',double:'Explosion · mindestens %',jump:'Explosion · zusätzliche Spieler'}
+ modal('<h2>Schwellenwerte</h2><p>Das Alter zählt ab Erstellung auf Roblox. Die Wachstumsregeln gelten für alle drei Altersgruppen. Explosionen setzen ein bekanntes Alter bis zur gewählten Grenze voraus.</p><p id="agePreview" class="pulse"></p><form id="limits">'+Object.entries(names).map(([k,label])=>'<label>'+label+'<input required type="number" min="1" max="100000000" name="'+k+'" value="'+cfg[k]+'"></label>').join('')+'<button class="primary">Speichern</button><button type="button" id="defaultRules">Standardwerte</button></form>')
+ const form=el('limits')
+ function preview(){
+  const a=Number(form.elements.earlyDays.value),b=Number(form.elements.risingDays.value)
+  form.elements.risingDays.setCustomValidity(a>=b?'Die zweite Altersgrenze muss höher sein.':'')
+  el('agePreview').textContent=a>=b?'Wähle die zweite Grenze höher als die erste.':'Frühstarter 0–'+a+' Tage · Aufsteiger '+(a+1)+'–'+b+' Tage · Comebacks ab Tag '+(b+1)
+ }
+ form.oninput=preview
+ preview()
+ el('defaultRules').onclick=()=>{Object.entries(defaults).forEach(([k,v])=>form.elements[k].value=v);preview()}
+ form.onsubmit=async e=>{e.preventDefault();if(await post('rules',Object.fromEntries(new FormData(form))))el('modal').close()}
+}
+el('arrivals').onclick=async()=>{
+ modal('<h2>Neue Fortnite-Inseln</h2><p>In den letzten 24 Stunden erstmals im Katalog entdeckt. Die Uhrzeit zeigt den Fund, die Veröffentlichung kann früher liegen.</p><input type="search" id="fnQuery" placeholder="Titel oder Inselcode"><div id="fnResults">Lade Inseln …</div>')
+ const list=el('fnResults'),input=el('fnQuery')
+ try{
+  const items=await (await radarFetch('/arrivals')).json()
+  input.oninput=()=>{
+   const q=input.value.trim().toLowerCase()
+   const found=items.filter(x=>(x.title+' '+x.code).toLowerCase().includes(q))
+   list.innerHTML=found.length?'<p>'+fmt(found.length)+' Treffer</p>'+found.map(x=>'<div class="entry"><div><a target="_blank" rel="noopener noreferrer" href="https://fortnite.gg/island/'+x.code+'">'+esc(x.title)+' ↗</a><br><small>'+x.code+' · '+date(x.at)+'</small></div></div>').join(''):'Keine passenden neuen Inseln'
+  }
+  input.oninput()
+ }catch{list.textContent='Abruf fehlgeschlagen'}
+}
