@@ -3,6 +3,8 @@ const fmt=n=>n==null?'—':n.toLocaleString('de-DE'), date=t=>t?new Date(t*1000)
 const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const pct=n=>n==null?'<span class="muted">—</span>':'<span class="'+(n<0?'down':n>0?'up':'')+'">'+(n>0?'+':'')+fmt(n)+' %</span>'
 const paths={
+ ban:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M6 6l12 12',
+ x:'M6 6l12 12M18 6 6 18',
  grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
  star:'m12 2 3 6.6 7 1-5.1 5 .9 7-5.8-3.3-5.8 3.3.9-7-5.1-5 7-1z',
  lock:'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',
@@ -257,6 +259,7 @@ el('cards').onclick=e=>{
 }
 all('#tabs button').forEach(b=>b.onclick=()=>{if(+b.dataset.tab===0){visual=true;watch=false}selectTab(+b.dataset.tab,watch&&![3,10,11].includes(+b.dataset.tab))})
 el('navHome').onclick=()=>{visual=true;selectTab(0);window.scrollTo(0,0)}
+if(el('brandHome')){el('brandHome').onclick=()=>el('navHome').click();el('brandHome').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el('navHome').click()}}}
 el('navWatch').onclick=()=>{selectTab(0,true);window.scrollTo(0,0)}
 el('navFeed').onclick=()=>{feedMode=true;tab=0;watch=false;visual=true;el('extraNav').hidden=true;el('menuToggle').setAttribute('aria-expanded','false');render();window.scrollTo(0,0)}
 all('th[data-k]').forEach(x=>x.onclick=()=>{dir=x.dataset.k===key?-dir:['name','age','hits'].includes(x.dataset.k)?1:-1;key=x.dataset.k;render()})
@@ -270,7 +273,7 @@ el('sync').onclick=async()=>{if(window.GAMERADAR_CLOUD){await load();toast('Letz
 }
 el('modal').onclose=()=>{seq++;searchSeq++}
 el('close').onclick=()=>el('modal').close()
-function modal(s){el('modal').classList.remove('game-detail');el('content').innerHTML=s;if(!el('modal').open)el('modal').showModal()}
+function modal(s){el('modal').classList.remove('game-detail','search-detail','excluded-detail');el('content').innerHTML=s;if(!el('modal').open)el('modal').showModal()}
 el('add').onclick=()=>{
  modal('<h2>Spiel verfolgen</h2><p>Roblox-Spiel-URL oder Universe-ID eingeben. Das Spiel wird in deine Watchlist aufgenommen.</p><input id="url" placeholder="https://www.roblox.com/games/…"><button class="primary" id="go">Hinzufügen</button>')
  el('go').onclick=async()=>{if(await post('add',{value:el('url').value}))el('modal').close()}
@@ -290,14 +293,14 @@ $('#regular tbody').onclick=e=>{
 }
 function showGame(g){
  const id=g.id
- modal('<div class="game focus">'+avatar(g)+'<div><small>'+esc(g.genre)+'</small><h2>'+esc(g.name)+'</h2></div></div><div id="gameMedia" class="game-detail-media" aria-live="polite"><p>Beschreibung und Medien werden geladen …</p></div>'+(g.signal?'<p class="pulse">'+(tabs[ageGroup(g)]||'Wachstum · Alter unbekannt')+' · '+fmt(g.signal.base)+' → '+fmt(g.players)+' Spieler · +'+fmt(g.signal.pct)+' % in ca. '+g.signal.minutes+' Min.</p>':'')+(g.burst?'<p class="fire">Explosion · '+burstLabel(g.burst)+' in '+fmt(g.burst.elapsed)+' Min. · '+date(g.burst.at)+'</p>':'')+'<p>'+fmt(g.players)+' Spieler · Stand '+date(g.seen)+'<br>Erstellt '+date(g.created)+' · Entdeckt '+date(g.first)+'</p><div class="line" id="ranges">'+[6,24,168,720].map(h=>'<button data-h="'+h+'">'+(h>24?h/24+' T':h+' h')+'</button>').join('')+'</div><canvas></canvas><p id="tip"></p><h3>Fortnite · '+fmt(g.hits)+' Titeltreffer</h3>'+islands(g)+'<p><a target="_blank" rel="noreferrer" href="https://www.roblox.com/games/'+g.place+'">Auf Roblox öffnen ↗</a></p><button id="analysisCopy" data-copy-game="'+id+'">Analyse-Prompt kopieren</button>')
+ modal('<div class="game focus">'+avatar(g)+'<div><small>'+esc(g.genre)+'</small><h2>'+esc(g.name)+'</h2></div></div><div id="gameMedia" class="game-detail-media" aria-live="polite"><p>Beschreibung und Medien werden geladen …</p></div>'+(g.signal?'<p class="pulse">'+(tabs[ageGroup(g)]||'Wachstum · Alter unbekannt')+' · '+fmt(g.signal.base)+' → '+fmt(g.players)+' Spieler · +'+fmt(g.signal.pct)+' % in ca. '+g.signal.minutes+' Min.</p>':'')+(g.burst?'<p class="fire">Explosion · '+burstLabel(g.burst)+' in '+fmt(g.burst.elapsed)+' Min. · '+date(g.burst.at)+'</p>':'')+'<section class="history-panel"><div class="history-head"><div><h3>Spielerverlauf</h3><div class="history-number">'+fmt(g.players)+'</div><small>Aktive Spieler · '+date(g.seen)+'</small></div><div id="ranges">'+[6,24,168,720].map(h=>'<button data-h="'+h+'">'+(h>24?h/24+' T':h+' h')+'</button>').join('')+'</div></div><div class="history-chart"><canvas aria-label="Interaktiver Spielerverlauf"></canvas><div id="chartEmpty" hidden></div></div><div class="history-foot"><span id="tip">Lade Messwerte …</span><span id="chartChange"></span></div></section><p>Erstellt '+date(g.created)+' · Entdeckt '+date(g.first)+'</p><h3>Fortnite · '+fmt(g.hits)+' Titeltreffer</h3>'+islands(g)+'<p><a target="_blank" rel="noreferrer" href="https://www.roblox.com/games/'+g.place+'">Auf Roblox öffnen ↗</a></p><button id="analysisCopy" data-copy-game="'+id+'">Analyse-Prompt kopieren</button> <button class="exclude-action" id="excludeDetail">'+icon('ban')+' Nicht relevant</button>')
  el('modal').classList.add('game-detail');loadGameMedia(g,el('gameMedia'))
- el('analysisCopy').onclick=()=>copyBrief(g)
+ el('analysisCopy').onclick=()=>copyBrief(g);el('excludeDetail').onclick=()=>excludeGame(g)
  paintCovers();loadIslands(g,el('islandList'))
  all('#ranges button').forEach(b=>b.onclick=()=>chart(id,b));el('ranges').children[1].click()
 }
 function validRobloxImage(value){return typeof value==='string'&&/^https:\/\/[a-zA-Z0-9.-]+\.rbxcdn\.com\/[a-zA-Z0-9/_.,%?=&-]+$/.test(value)}
-function validVideo(v){return v&&typeof v.id==='string'&&/^[A-Za-z0-9_-]{11}$/.test(v.id)}
+function validVideo(v){return v&&typeof v.id==='string'&&(v.kind==='roblox'?/^\d{1,20}$/.test(v.id):/^[A-Za-z0-9_-]{11}$/.test(v.id))}
 async function loadGameMedia(g,host){
  if(!host)return
  let m={}
@@ -309,15 +312,16 @@ async function loadGameMedia(g,host){
   try{const r=await radarFetch('/previews?'+g.id);const v=await r.json();if(validRobloxImage(v[g.id]))images=[v[g.id]]}catch{}
  }
  if(!host.isConnected||!el('modal').open)return
- const slides=[...videos.map(v=>({kind:'video',...v})),...images.map((url,i)=>({kind:'image',url,title:'Thumbnail '+(i+1)}))]
+ const slides=[...videos.map(v=>({...v,provider:v.kind||'youtube',kind:'video'})),...images.map((url,i)=>({kind:'image',url,title:'Thumbnail '+(i+1)}))]
  const text=m.description===null||m.description===undefined?'Beschreibung noch nicht erfasst.':m.description.trim()?m.description:'Der Entwickler hat keine Beschreibung hinterlegt.'
- const mediaNote=(!m.videosChecked?'Video noch nicht geprüft.':videos.length?'':'Kein freigegebenes Preview-Video gefunden.')+(!m.imagesChecked&&!images.length?' Bilder werden beim nächsten Scan geladen.':'')
- host.innerHTML=(slides.length?'<div class="detail-gallery"><div class="gallery-stage"></div><div class="gallery-controls"><button data-media-step="-1" aria-label="Vorheriges Medium">‹</button><span class="gallery-count"></span><button data-media-step="1" aria-label="Nächstes Medium">›</button></div><div class="gallery-strip" aria-label="Medien auswählen">'+slides.map((slide,i)=>'<button data-media-index="'+i+'" aria-pressed="false" aria-label="'+esc(slide.title)+'">'+(slide.kind==='image'?'<img loading="lazy" src="'+esc(slide.url)+'" alt="">':'<span class="video-thumb">▶ Video</span>')+'</button>').join('')+'</div></div>':'<div class="media-empty">Keine Vorschau verfügbar.</div>')+(mediaNote?'<small class="media-note">'+esc(mediaNote)+'</small>':'')+'<section class="game-description"><h3>Beschreibung</h3><div>'+esc(text)+'</div></section>'
+ const mediaNote=(!m.videosChecked?'Video noch nicht geprüft.':videos.length?videos.length+(videos.length===1?' offizielles Video':' offizielle Videos')+' gefunden.':'Kein freigegebenes Preview-Video gefunden.')+(!m.imagesChecked&&!images.length?' Bilder werden beim nächsten Scan geladen.':'')
+ host.innerHTML=(slides.length?'<div class="detail-gallery"><div class="gallery-stage"></div><div class="gallery-controls"><button data-media-step="-1" aria-label="Vorheriges Medium">‹</button><span class="gallery-count"></span><button data-media-step="1" aria-label="Nächstes Medium">›</button></div><div class="gallery-strip" aria-label="Medien auswählen">'+slides.map((slide,i)=>'<button data-media-index="'+i+'" aria-pressed="false" aria-label="'+esc(slide.title)+'">'+(slide.kind==='image'?'<img loading="lazy" src="'+esc(slide.url)+'" alt="">':'<span class="video-thumb">▶ '+(slide.provider==='roblox'?'Roblox':'Trailer')+'</span>')+'</button>').join('')+'</div></div>':'<div class="media-empty">Keine Vorschau verfügbar.</div>')+(mediaNote?'<small class="media-note">'+esc(mediaNote)+'</small>':'')+'<section class="game-description"><h3>Beschreibung</h3><div>'+esc(text)+'</div></section>'
  if(!slides.length)return
  let selected=0
  function paint(){
   const slide=slides[selected],stage=host.querySelector('.gallery-stage')
   if(slide.kind==='image'){stage.innerHTML='<img src="'+esc(slide.url)+'" alt="'+esc(slide.title)+'" referrerpolicy="no-referrer">';stage.querySelector('img').onerror=()=>{stage.textContent='Dieses Bild ist momentan nicht verfügbar.'}}
+  else if(slide.provider==='roblox')stage.innerHTML='<div class="preview-video native-preview">'+(images[0]?'<img src="'+esc(images[0])+'" alt="Video-Vorschau">':'')+'<div class="native-preview-inner"><span class="video-pill">Roblox Gameplay-Video</span><a class="native-play" target="_blank" rel="noopener noreferrer" href="https://www.roblox.com/games/'+Number(g.place)+'">▶ Auf Roblox ansehen ↗</a><small>Roblox stellt hier keinen verifizierten externen Videostream bereit.</small></div></div>'
   else stage.innerHTML='<div class="preview-video"><button data-play-video="'+slide.id+'"><span>▶</span> Trailer abspielen</button><a target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/watch?v='+slide.id+'">Auf YouTube öffnen ↗</a></div>'
   host.querySelector('.gallery-count').textContent=(selected+1)+' / '+slides.length+' · '+slide.title
   host.querySelectorAll('[data-media-index]').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===selected)))
@@ -335,28 +339,44 @@ async function loadGameMedia(g,host){
  paint()
 }
 async function chart(id,b){
- const ticket=++seq
- all('#ranges button').forEach(x=>x.classList.toggle('on',x===b))
+ const ticket=++seq,hours=Number(b.dataset.h),cv=$('.history-chart canvas'),empty=el('chartEmpty'),tip=el('tip'),change=el('chartChange')
+ all('#ranges button').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',String(x===b))})
+ if(!cv||!empty)return
+ tip.textContent='Lade Messwerte …';change.textContent='';empty.hidden=true
  let pts
- try{pts=await (await radarFetch('/history/'+id+'/'+b.dataset.h)).json()}
- catch{if(seq===ticket&&el('tip'))el('tip').textContent='Verlauf nicht erreichbar';return}
- if(seq!==ticket||!$('canvas'))return
- const cv=$('canvas'),ctx=cv.getContext('2d'),w=cv.clientWidth,h=210
- cv.width=w*2;cv.height=h*2;ctx.scale(2,2);cv.onpointermove=null
- if(!pts.length){el('tip').textContent='Keine Messung im Zeitraum';return}
- const vals=pts.map(p=>p[1]),lo=Math.min(...vals),hi=Math.max(...vals),t0=pts[0][0],span=pts.at(-1)[0]-t0||1
- const x=t=>68+(w-82)*(t-t0)/span,y=n=>hi===lo?102:177-151*(n-lo)/(hi-lo)
+ try{pts=await (await radarFetch('/history/'+id+'/'+hours)).json()}
+ catch{if(seq===ticket){empty.hidden=false;empty.textContent='Verlauf nicht erreichbar.';tip.textContent='Bitte später erneut versuchen.'}return}
+ if(seq!==ticket||!cv.isConnected)return
+ pts=Array.isArray(pts)?pts.filter(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])).sort((a,b)=>a[0]-b[0]):[]
+ let current=pts.length-1
+ const ctx=cv.getContext('2d')
+ function size(){let w=Math.max(200,cv.clientWidth),h=cv.clientHeight||236,dpr=Math.min(window.devicePixelRatio||1,2.5);cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);return {w,h}}
+ if(!pts.length){size();empty.hidden=false;empty.textContent='Noch keine Messwerte in diesem Zeitraum';tip.textContent='Neue Daten werden automatisch ergänzt.';return}
+ const vals=pts.map(p=>p[1]),min=Math.min(...vals),max=Math.max(...vals),pad=Math.max(1,(max-min)*.12,max*.015)
+ const lo=Math.max(0,min-pad),hi=max+pad,first=pts[0][0],last=pts.at(-1)[0],span=Math.max(900,last-first),t0=last-span
+ const diff=vals.at(-1)-vals[0];change.className=diff>0?'up':diff<0?'down':'muted';change.textContent=pts.length>1?(diff>0?'+':'')+fmt(diff)+' Spieler im Zeitraum':'1 Messpunkt'
+ const time=t=>new Date(t*1000).toLocaleString('de-DE',hours<=24?{hour:'2-digit',minute:'2-digit'}:{day:'2-digit',month:'2-digit'})
+ let dimensions
  function draw(i){
- ctx.clearRect(0,0,w,h);ctx.fillStyle='#8491a6';ctx.font='11px Consolas'
- for(let n of new Set([lo,Math.round((lo+hi)/2),hi])){ctx.fillText(fmt(n),0,y(n)+4);ctx.fillRect(64,y(n),w-68,.35)}
- ctx.beginPath();ctx.strokeStyle='#ab9aff';ctx.lineWidth=2
- pts.forEach(([t,n],j)=>{if(!j||t-pts[j-1][0]>1250)ctx.moveTo(x(t),y(n));else ctx.lineTo(x(t),y(n))});ctx.stroke()
- let [t,n]=pts[i];ctx.fillRect(x(t),8,1,180);ctx.fillStyle='#ab9aff';ctx.beginPath();ctx.arc(x(t),y(n),4,0,Math.PI*2);ctx.fill()
- ctx.fillText(date(t0),55,205);if(w>300)ctx.fillText(date(pts.at(-1)[0]),w-105,205)
- el('tip').textContent=date(t)+' · '+fmt(n)+' Spieler · '+pts.length+' Messpunkte'
+  if(seq!==ticket||!cv.isConnected)return
+  const {w,h}=size(),left=12,right=w-58,top=18,bottom=h-30
+  const x=t=>left+(right-left)*(t-t0)/span,y=n=>bottom-(bottom-top)*(n-lo)/(hi-lo)
+  dimensions={x};ctx.clearRect(0,0,w,h);ctx.font='11px Inter, system-ui, sans-serif';ctx.textBaseline='middle'
+  for(let j=0;j<=4;j++){const v=lo+(hi-lo)*j/4,Y=y(v);ctx.strokeStyle='#ffffff12';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(left,Y);ctx.lineTo(right,Y);ctx.stroke();ctx.fillStyle='#a1a1aa';ctx.textAlign='left';ctx.fillText(Math.round(v).toLocaleString('de-DE',{notation:v>=10000?'compact':'standard',maximumFractionDigits:1}),right+9,Y)}
+  const groups=[];const gap=hours>168?4500:1250
+  pts.forEach((v,j)=>{if(!j||v[0]-pts[j-1][0]>gap)groups.push([]);groups.at(-1).push(v)})
+  const grad=ctx.createLinearGradient(0,top,0,bottom);grad.addColorStop(0,'rgba(215,225,237,.18)');grad.addColorStop(1,'rgba(215,225,237,0)')
+  for(const g of groups){const path=()=>{ctx.beginPath();g.forEach(([t,n],j)=>j?ctx.lineTo(x(t),y(n)):ctx.moveTo(x(t),y(n)))}
+   if(g.length>1){path();ctx.lineTo(x(g.at(-1)[0]),bottom);ctx.lineTo(x(g[0][0]),bottom);ctx.closePath();ctx.fillStyle=grad;ctx.fill();path();ctx.strokeStyle='#ecedf1';ctx.lineWidth=2;ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke()}
+   else{ctx.fillStyle='#ecedf1';ctx.beginPath();ctx.arc(x(g[0][0]),y(g[0][1]),2.8,0,Math.PI*2);ctx.fill()}
+  }
+  ctx.fillStyle='#a1a1aa';for(let j=0;j<=4;j++){if(w<350&&j%2)continue;const t=t0+span*j/4;ctx.textAlign=j===0?'left':j===4?'right':'center';ctx.fillText(time(t),x(t),h-10)}
+  const [t,n]=pts[i],X=x(t),Y=y(n);ctx.beginPath();ctx.setLineDash([3,5]);ctx.strokeStyle='#b8bbc57a';ctx.moveTo(X,top);ctx.lineTo(X,bottom);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#f7f7f8';ctx.beginPath();ctx.arc(X,Y,4.5,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#151518';ctx.lineWidth=2;ctx.stroke()
+  tip.textContent=date(t)+' · '+fmt(n)+' Spieler · '+pts.length+' Messpunkte'
  }
- cv.onpointermove=e=>draw(pts.reduce((a,p,i)=>Math.abs(x(p[0])-e.offsetX)<Math.abs(x(pts[a][0])-e.offsetX)?i:a,0))
- draw(pts.length-1)
+ cv.onpointermove=e=>{if(!dimensions)return;const rect=cv.getBoundingClientRect();const X=e.clientX-rect.left;current=pts.reduce((a,p,i)=>Math.abs(dimensions.x(p[0])-X)<Math.abs(dimensions.x(pts[a][0])-X)?i:a,0);draw(current)}
+ cv.onpointerleave=()=>{current=pts.length-1;draw(current)}
+ draw(current)
 }
 let searchSeq=0
 function searchRow(g){
@@ -366,7 +386,49 @@ function searchRow(g){
  const meta=indexed?'Suchindex · noch ohne Messung':(g.creator?'Von '+esc(g.creator)+' · ':'')+fmt(g.players)+' Spieler'+(g.visits==null?'':' · '+fmt(g.visits)+' Besuche')+' · '+date(g.seen)
  return '<div class="entry">'+action+'<div><b>'+title+'</b><br><small>'+meta+'</small></div>'+(g.id&&!indexed?'<button data-show="'+g.id+'">Details</button>':'')+'</div>'
 }
+async function excludeGame(g){
+ if(!g||g.id==null)return
+ if(await post('exclude',{id:g.id,place:g.place,name:g.name})){
+  if(el('modal').open)el('modal').close()
+  toast('„'+g.name+'“ ausgeblendet · Wiederherstellen im Menü')
+ }
+}
+async function openExcluded(){
+ const response=await radarFetch('/excluded');const games=await response.json()
+ modal('<div class="search-heading"><h2>Ausgeblendete Spiele</h2><p>Diese Spiele sind in deinem Browser aus dem Radar, Feed und Suchen entfernt.</p></div><div class="excluded-list">'+(games.length?games.map(g=>'<div class="excluded-row"><div><b>'+esc(g.name)+'</b><small>Universe '+esc(g.id)+'</small></div><button data-restore="'+esc(g.id)+'">Wiederherstellen</button></div>').join(''):'<div class="search-empty">Noch keine ausgeschlossenen Spiele.</div>')+'</div>'+(games.length?'<button id="copyExclusions">Ausschlussliste kopieren</button><small class="excluded-hint">Für eine globale Sammler-Sperre kann die Liste in GitHub übernommen werden.</small>':''))
+ el('modal').classList.add('excluded-detail')
+ all('[data-restore]').forEach(b=>b.onclick=async()=>{if(await post('restore',{id:b.dataset.restore}))openExcluded()})
+ if(el('copyExclusions'))el('copyExclusions').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(games,null,2));toast('Ausschlussliste kopiert')}catch{toast('Zwischenablage nicht verfügbar')}}
+}
+if(el('excludedGames'))el('excludedGames').onclick=()=>openExcluded()
+function openCloudSearch(initial=''){
+ modal('<div class="search-heading"><h2>Roblox durchsuchen</h2><p>Finde Spiele im GameRadar-Katalog.</p></div><form id="cloudSearchForm" class="catalog-search"><span>'+icon('search')+'</span><input id="cloudQuery" type="search" autocomplete="off" placeholder="Spielname, Roblox-Link oder ID" aria-label="Spiele suchen"><button type="submit" class="primary">Suchen</button></form><div class="catalog-head"><span id="cloudStatus">Beliebte Spiele</span><button id="openHidden">'+icon('ban')+' Ausgeblendet</button></div><div id="catalogResults" class="catalog-results" aria-live="polite"></div>')
+ el('modal').classList.add('search-detail')
+ const input=el('cloudQuery'),list=el('catalogResults'),status=el('cloudStatus');input.value=initial
+ let request=0,delay
+ async function refresh(){
+  const ticket=++request,q=input.value.trim();status.textContent=q?'Suche …':'Beliebte Spiele'
+  try{
+   const r=await radarFetch('/catalog?q='+encodeURIComponent(q));if(!r.ok)throw Error();const rows=await r.json();if(ticket!==request||!list.isConnected)return
+   status.textContent=q?(rows.length>100?'100+':fmt(rows.length))+' Treffer':'Beliebte Spiele'
+   list.innerHTML=rows.slice(0,100).map(g=>{
+    const measured=g.id!=null&&g.seen!=null&&g.place!=null
+    return '<div class="catalog-row">'+(g.id!=null?avatar(g):'<span class="avatar catalog-placeholder">'+icon('box')+'</span>')+'<div class="catalog-title"><b>'+esc(g.name)+'</b><small>'+esc(g.genre||'Roblox')+' · '+(g.seen?date(g.seen):'Noch nicht gemessen')+'</small></div><div class="catalog-player"><b>'+fmt(g.players)+'</b><small>Spieler</small></div><div class="catalog-actions">'+(measured?'<button data-show="'+g.id+'" title="Details öffnen">Details</button><button data-star="'+g.id+'" title="Watchlist" aria-label="Watchlist umschalten" class="'+(g.watch?'gold':'')+'">'+icon('star')+'</button><button data-exclude="'+g.id+'" title="Ausblenden" aria-label="Spiel ausblenden">'+icon('ban')+'</button>':g.place!=null?'<a href="https://www.roblox.com/games/'+Number(g.place)+'" target="_blank" rel="noopener noreferrer">Roblox ↗</a>':'<small>Suchindex</small>')+'</div></div>'
+   }).join('')||'<div class="search-empty">'+icon('search')+'<b>Keine Treffer</b><span>Versuche einen anderen Namen oder eine ID.</span></div>'
+   paintCovers()
+   list.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const id=b.dataset.star||b.dataset.show||b.dataset.exclude;const g=rows.find(x=>String(x.id)===id)
+    if(b.dataset.exclude){if(g)await excludeGame(g);return}
+    if(b.dataset.star){await post('watch',{id});if(list.isConnected)refresh();return}
+    if(b.dataset.show){const r=await radarFetch('/game/'+id);if(r.ok&&list.isConnected)showGame(await r.json());else toast('Details nicht verfügbar.')}
+   }
+  }catch{if(ticket===request&&list.isConnected)list.innerHTML='<div class="search-empty">Katalog aktuell nicht verfügbar.</div>'}
+ }
+ el('cloudSearchForm').onsubmit=e=>{e.preventDefault();clearTimeout(delay);refresh()}
+ input.oninput=()=>{clearTimeout(delay);request++;delay=setTimeout(refresh,170)}
+ el('openHidden').onclick=()=>openExcluded();input.focus();refresh()
+}
 function openSearch(initial='',submit=false){
+ if(window.GAMERADAR_CLOUD)return openCloudSearch(initial)
  modal('<h2>Roblox durchsuchen</h2><p>Spielname oder ID im veröffentlichten Katalog suchen.</p><form id="lookupForm"><input type="search" required maxlength="400" id="lookup" autocomplete="off" placeholder="Spiel oder @Benutzername"><button class="primary" id="lookupGo">Suchen</button></form><small>Der Katalog wird automatisch auf GitHub aktualisiert. ★ speichert einen Favoriten in diesem Browser.</small><p id="lookupStatus"></p><div id="remote"></div><button hidden id="lookupMore">Mehr Treffer laden</button><h3>Lokaler Katalog &amp; Suchindex</h3><div id="found"></div>')
  const input=el('lookup'),list=el('found'),online=el('remote'),msg=el('lookupStatus'),more=el('lookupMore'),go=el('lookupGo')
  let delay,localSeq=0,cursor='',session='',hits=[],localRows=[]
@@ -590,7 +652,7 @@ function discoveryGroups(rows){
 }
 function media(g){return '<div class="game-media" data-preview="'+g.id+'" style="--h:'+((g.id*47)%360)+'"><span class="media-fallback">'+avatar(g)+'</span></div>'}
 function discoveryCard(g){
- return '<div class="discovery-card"><button class="card-open" data-discover-game="'+g.id+'" aria-label="Details zu '+esc(g.name)+'">'+media(g)+'<div class="card-body"><b>'+esc(g.name)+'</b><div class="card-stats"><span>'+icon('users')+' '+fmt(g.players)+'</span><span>'+pct(g.h1)+' <small>1 h</small></span></div></div></button><button class="card-watch '+(g.watch?'gold':'')+'" data-discover-watch="'+g.id+'" title="Watchlist umschalten" aria-label="Watchlist umschalten">'+icon('star')+'</button></div>'
+ return '<div class="discovery-card"><button class="card-open" data-discover-game="'+g.id+'" aria-label="Details zu '+esc(g.name)+'">'+media(g)+'<div class="card-body"><b>'+esc(g.name)+'</b><div class="card-stats"><span>'+icon('users')+' '+fmt(g.players)+'</span><span>'+pct(g.h1)+' <small>1 h</small></span></div></div></button><button class="card-watch '+(g.watch?'gold':'')+'" data-discover-watch="'+g.id+'" title="Watchlist umschalten" aria-label="Watchlist umschalten">'+icon('star')+'</button><button class="card-exclude" data-exclude-game="'+g.id+'" title="Spiel ausblenden" aria-label="Spiel ausblenden">'+icon('ban')+'</button></div>'
 }
 function renderDiscovery(){
  const node=el('discovery');const active=!feedMode&&visual&&tab===0&&!watch
@@ -638,7 +700,7 @@ function renderFeed(){
  const rail=el('feedRail'),items=feedGames(),signature=JSON.stringify(items.map(g=>[g.id,g.players,g.watch,g.h1,g.score,g.stale]))
  if(signature!==feedSignature||!rail.innerHTML){
   const pos=rail.scrollTop;feedSignature=signature;feedRows=items
-  rail.innerHTML=items.map((g,i)=>'<div class="feed-slide" data-feed-id="'+g.id+'"><div class="feed-art">'+media(g)+'</div><div class="feed-info"><div class="feed-tag">'+(g.players<TRACK_MIN?'Frühwarnsystem':g.stale?'Letzte Messung':'Im Radar')+'</div><h2>'+esc(g.name)+'</h2><p>'+esc(g.genre||'Roblox')+' · '+(g.age==null?'Alter unbekannt':fmt(g.age)+' Tage alt')+'</p><div class="feed-metrics"><span><b>'+fmt(g.players)+'</b><small>Spieler</small></span><span><b>'+pct(g.h1)+'</b><small>1 h Wachstum</small></span><span><b>'+fmt(g.score)+'</b><small>Score</small></span></div><div class="feed-actions"><button class="primary" data-discover-game="'+g.id+'">Spiel analysieren</button><button class="feed-watch '+(g.watch?'gold':'')+'" data-discover-watch="'+g.id+'" aria-label="Watchlist umschalten">'+icon('star')+'</button><a href="https://www.roblox.com/games/'+Number(g.place)+'" target="_blank" rel="noopener noreferrer">Roblox ↗</a></div></div></div>').join('')||'<div class="feature-empty"><h2>Noch keine Spiele im Feed</h2><p>Beim nächsten Scan wird die Auswahl aktualisiert.</p></div>'
+  rail.innerHTML=items.map((g,i)=>'<div class="feed-slide" data-feed-id="'+g.id+'"><div class="feed-art">'+media(g)+'</div><div class="feed-info"><div class="feed-tag">'+(g.players<TRACK_MIN?'Frühwarnsystem':g.stale?'Letzte Messung':'Im Radar')+'</div><h2>'+esc(g.name)+'</h2><p>'+esc(g.genre||'Roblox')+' · '+(g.age==null?'Alter unbekannt':fmt(g.age)+' Tage alt')+'</p><div class="feed-metrics"><span><b>'+fmt(g.players)+'</b><small>Spieler</small></span><span><b>'+pct(g.h1)+'</b><small>1 h Wachstum</small></span><span><b>'+fmt(g.score)+'</b><small>Score</small></span></div><div class="feed-actions"><button class="primary" data-discover-game="'+g.id+'">Spiel analysieren</button><button class="feed-watch '+(g.watch?'gold':'')+'" data-discover-watch="'+g.id+'" aria-label="Watchlist umschalten">'+icon('star')+'</button><button class="feed-exclude" data-exclude-game="'+g.id+'" title="Spiel ausblenden" aria-label="Spiel ausblenden">'+icon('ban')+' <span>Nicht relevant</span></button><a href="https://www.roblox.com/games/'+Number(g.place)+'" target="_blank" rel="noopener noreferrer">Roblox ↗</a></div></div></div>').join('')||'<div class="feature-empty"><h2>Noch keine Spiele im Feed</h2><p>Beim nächsten Scan wird die Auswahl aktualisiert.</p></div>'
   rail.scrollTop=pos||0
  }
  feedPosition();paintPreviews()
@@ -652,7 +714,7 @@ function stepFeed(direction){const rail=el('feedRail');rail.scrollBy({top:direct
 el('feedPrev').onclick=()=>stepFeed(-1);el('feedNext').onclick=()=>stepFeed(1)
 el('feedRail').onscroll=feedPosition
 el('feedRail').onkeydown=e=>{if(['ArrowDown','ArrowUp','PageDown','PageUp'].includes(e.key)){e.preventDefault();stepFeed(['ArrowDown','PageDown'].includes(e.key)?1:-1)}}
-el('feedRail').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.discoverWatch)return post('watch',{id:+b.dataset.discoverWatch});if(b.dataset.discoverGame){const g=data.rows.find(x=>x.id===+b.dataset.discoverGame);if(g)showGame(g)}}
+el('feedRail').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.excludeGame)return excludeGame(data.rows.find(x=>x.id===+b.dataset.excludeGame));if(b.dataset.discoverWatch)return post('watch',{id:+b.dataset.discoverWatch});if(b.dataset.discoverGame){const g=data.rows.find(x=>x.id===+b.dataset.discoverGame);if(g)showGame(g)}}
 
 function paintPreviews(){
  if(typeof window==='undefined')return
@@ -669,6 +731,7 @@ function analysisBrief(g){
 }
 async function copyBrief(g){try{await navigator.clipboard.writeText(analysisBrief(g));toast('Analyse-Prompt kopiert')}catch{toast('Zwischenablage nicht verfügbar')}}
 el('discovery').onclick=e=>{const b=e.target.closest('button');if(!b)return
+ if(b.dataset.excludeGame)return excludeGame(data.rows.find(x=>x.id===+b.dataset.excludeGame))
  if(b.dataset.shelf){shelfFilter=b.dataset.shelf;renderDiscovery();paintCovers();return}
  if(b.dataset.railDir){const rail=b.closest('.discovery-group').querySelector('.game-grid');if(rail)rail.scrollBy({left:Number(b.dataset.railDir)*rail.clientWidth*.85,behavior:'smooth'});return}
  if(b.dataset.feature){featuredId=+b.dataset.feature;renderDiscovery();paintCovers();return}

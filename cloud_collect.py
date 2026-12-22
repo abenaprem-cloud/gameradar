@@ -1,5 +1,6 @@
 """Collect public Roblox/Fortnite data once on a GitHub Actions runner, export static Pages files."""
 import argparse, json, shutil, time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from collections import defaultdict
 from pathlib import Path
 import radar as r
@@ -62,19 +63,31 @@ def update_media(c,keys,t):
         except r.api.HTTPError as e:
             if e.code==429:break
         except Exception:pass
-    # Prefer new/stale video metadata. Bound additional requests to roughly 25 seconds.
-    queue=sorted((k for k in keys if cached[k]['video_at']<t-24*3600),key=lambda k:cached[k]['video_at'])
-    deadline=time.monotonic()+25
-    for k in queue[:30]:
-        if time.monotonic()>deadline:break
-        try:
-            videos=server.game_videos(k)
-            c.execute('update game_media set videos=?,video_at=? where id=?',(json.dumps(videos),t,k))
+    # Refresh legacy results once, then rotate unchecked/old titles with bounded concurrency.
+    if r.get(c,'mediaVersion',0)!=2:
+        c.execute('update game_media set video_at=0')
+        r.put(c,'mediaVersion',2);c.commit()
+        cached={x['id']:x for x in c.execute('select * from game_media')}
+    queue=sorted((k for k in keys if k>0 and cached[k]['video_at']<t-24*3600),key=lambda k:cached[k]['video_at'])
+    deadline=time.monotonic()+65
+    checked=found=0
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for i in range(0,min(len(queue),100),4):
+            if time.monotonic()>deadline:break
+            futures={pool.submit(server.game_videos,k):k for k in queue[i:i+4]}
+            limited=False
+            for fut in as_completed(futures):
+                try:
+                    videos=fut.result();k=futures[fut]
+                    c.execute('update game_media set videos=?,video_at=? where id=?',(json.dumps(videos),t,k))
+                    checked+=1;found+=bool(videos)
+                except r.api.HTTPError as e:
+                    limited=limited or e.code==429
+                except Exception:pass
             c.commit()
-        except r.api.HTTPError as e:
-            if e.code==429:break
-        except Exception:pass
-        time.sleep(.15)
+            if limited:break
+            time.sleep(.2)
+    print('Video-Prüfung:',checked,'Spiele geprüft,',found,'mit offiziellen Videos')
 
 def export():
     if OUT.exists(): shutil.rmtree(OUT)
@@ -85,13 +98,16 @@ def export():
     with r.connect() as c:
         s=r.snapshot(c,t); s.update(exportedAt=t,hook=False,notify='',only=0,threshold=70)
         for g in s['rows']: g['watch']=0;g.pop('alert',None)
-        dump('state',s);dump('top',r.leaders(c,t));dump('trends',r.trend_data(c,t))
+        dump('state',s);dump('top',r.leaders(c,t));trend_inputs=[];dump('trends',r.trend_data(c,t,input_rows=trend_inputs));dump('trend-input',trend_inputs)
         dump('arrivals',[dict(x) for x in c.execute('select a.code,i.title,a.at from arrivals a join islands i on a.code=i.code where a.at>? order by a.at desc,i.title',(t-86400,))])
         observed=[dict(x) for x in c.execute('''select g.id,g.name,g.place,g.genre,g.players,g.seen,g.created,g.first, p.source,case when g.seen>g.first and pt.n is not null then g.players-pt.n end delta
             from games g left join provenance p on p.id=g.id left join points pt on pt.id=g.id and pt.t=g.first''')]
         for g in observed: g['source']=g['source'] or 'Roblox'
         rol=[dict(x) for x in c.execute('select null id,r.name,r.place,r.n players,? seen from rol r where not exists(select 1 from games where place=r.place)',(r.get(c,'rolTime'),))]
         directory=[dict(x) for x in c.execute("select id,case when name='' then 'Universe '||id else name end name,null place,null players,null seen from directory d where not exists(select 1 from games where id=d.id)")]
+        observed=[g for g in observed if not r.excluded(g['id'],g['place'])]
+        rol=[g for g in rol if not r.excluded(g['id'],g['place'])]
+        directory=[g for g in directory if not r.excluded(g['id'],g['place'])]
         dump('catalog',observed+rol+directory)
         # Trend members use the same public titles, with freshness shown in the browser.
         members=defaultdict(list)
@@ -104,6 +120,7 @@ def export():
         # Preserve sampling gaps and exact points for seven days, one recorded point/hour before that.
         last={}
         for key,at,n in c.execute('select id,t,n from points where t>=? order by id,t',(t-30*86400,)):
+            if r.excluded(key):continue
             if at<t-7*86400:
                 bucket=at//3600
                 if last.get(key)==bucket: continue
@@ -138,6 +155,7 @@ def export():
             update_media(c,media_keys,t)
         galleries={}
         for m in c.execute('select * from game_media'):
+            if r.excluded(m['id']):continue
             galleries[m['id']]=dict(images=json.loads(m['thumbs']),videos=json.loads(m['videos']),imagesChecked=m['thumb_at'],videosChecked=m['video_at'])
         previews={k:m['images'][0] for k,m in galleries.items() if m['images']}
         # Prefer actual uploaded thumbnails; Roblox's default art is a fallback.
@@ -149,6 +167,7 @@ def export():
         # Shard by ID so opening a detail panel doesn't download every description.
         media=[{} for _ in range(32)]
         for k in set(descriptions)|set(galleries):
+            if r.excluded(k):continue
             media[k%32][k]={**galleries.get(k,{}),'description':descriptions.get(k)}
         for i,bucket in enumerate(media):dump('media/'+str(i),bucket)
         print('Media:',len(descriptions),'descriptions,',sum(bool(m['images']) for m in galleries.values()),'galleries,',sum(bool(m['videos']) for m in galleries.values()),'games with videos')

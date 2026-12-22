@@ -19,3 +19,7 @@ Die Oberfläche zeigt standardmäßig Spiele mit mindestens 3.000 gleichzeitigen
 
 ## GameRadar 6 – Mediendetails und kompaktere Historie
 Der Countdown zeigt sekundengenau den nächsten vorgesehenen Workflow-Termin an; die tatsächliche Veröffentlichung kann später erfolgen. Spielbeschreibungen und bis zu zehn öffentliche Vorschaubilder sowie freigegebene YouTube-Trailer werden schrittweise aus den Roblox-APIs eingesammelt, zwischengespeichert und beim Öffnen einer Spielkarte geladen. Kleinere Spiele werden seltener gemessen. Ihre regulären Verlaufsdaten werden nach zwei Tagen entfernt (Erstmessung und priorisierte Frühwarn-Titel ausgenommen); der Suchkatalog bleibt erhalten.
+
+## GameRadar 7
+Der neue Ausschlussknopf entfernt Spiele aus den persönlichen Ansichten und der Suche; sie lassen sich im Menü wiederherstellen. Die Liste liegt wie die Watchlist im Browser. Für einen **globalen Sammler-Ausschluss** kann die kopierte JSON-Liste in `excluded.json` des GitHub-Repositories übernommen werden. Die dort hinterlegten Universe-IDs werden bei neuen Messungen und beim Export übersprungen (vorhandene Daten bleiben im Cache bis zum normalen Ablauf). Eine statische Pages-Site kann keinen serverseitigen GitHub-Schreibzugriff ohne Authentifizierung anbieten.
+Der Mediensammler unterstützt sowohl freigegebene YouTube-Trailer als auch Roblox-eigene GamePreviewVideo-Einträge. YouTube-Trailer werden eingebettet; für native Roblox-Videos ohne öffentlich verifizierten Stream wird ein Link zur offiziellen Spielseite angeboten.

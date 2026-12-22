@@ -5,6 +5,17 @@ from collections import defaultdict
 import sources as api
 
 ROOT=Path(__file__).resolve().parent
+# Optional repository-wide exclusion list. The browser's private list is separate.
+def load_exclusions():
+    file=ROOT/'excluded.json'
+    if not file.exists():return set(),set()
+    entries=json.loads(file.read_text())
+    ids={int(e['id']) for e in entries if isinstance(e,dict) and str(e.get('id','')).isdigit()}
+    places={int(e['place']) for e in entries if isinstance(e,dict) and str(e.get('place','')).isdigit()}
+    return ids,places
+EXCLUDED_IDS,EXCLUDED_PLACES=load_exclusions()
+def excluded(key=None,place=None):
+    return key in EXCLUDED_IDS or place in EXCLUDED_PLACES
 DB=ROOT/'data'/'radar.sqlite'
 now=lambda:int(time.time())
 def connect():
@@ -52,6 +63,7 @@ def record(c,g,t):
     try: created=int(datetime.fromisoformat(g['created']).timestamp())
     except (ValueError,TypeError,KeyError): created=None
     key=int(g['id'])
+    if excluded(key,int(g['rootPlaceId'])):return 0
     creator=g.get('creator') or {}
     if creator.get('type') in ('User','Group') and type(creator.get('id'))==int:
         c.execute('insert or ignore into creators values(?,?,0,?)',(creator['type'],creator['id'],''))
@@ -250,7 +262,7 @@ def plan(c,start,charts,fresh):
     for key, in c.execute('select id from games where seen<? order by seen asc,id limit 100',(start-6*3600,)):
         if len(selected)>=5000:break
         selected[key]=True
-    return list(selected)
+    return [k for k in selected if not excluded(k)]
 
 
 _matches={}
@@ -275,6 +287,7 @@ def snapshot(c,t):
     cutoff=max(cutoff,t-86400)
     for row in c.execute('select * from games where watch=1 or seen>=? or id in (select id from bursts where at>?) order by seen desc',(cutoff,t-86400)):
         g=dict(row)
+        if excluded(g['id'],g['place']):continue
         age=(t-g['created'])/86400 if g['created'] and t>=g['created'] else None
         g['age']=int(age) if age!=None else None
         g['stale']=t-g['seen']>1200
@@ -316,6 +329,8 @@ detail_lock=threading.Lock()
 next_call=0
 def details_with_pause(c,batch,start):
     global next_call
+    batch=[k for k in batch if not excluded(k)]
+    if not batch:return []
     with detail_lock:
         if now()<get(c,'pause',0): raise OSError()
         delay=next_call-time.monotonic()
@@ -505,7 +520,7 @@ def leaders(c,t):
     stamp=get(c,'rolTime',0)
     if stamp and 0<=t-stamp<=1200:
         rows=c.execute('select r.place,r.name,r.n players,g.id from rol r left join games g using(place) order by r.n desc,r.place limit 100')
-        entries=[dict(x) for x in rows]
+        entries=[dict(x) for x in rows if not excluded(x['id'],x['place'])]
         for g in entries:
             for hours in [1,24]:
                 target=stamp-hours*3600
@@ -514,7 +529,7 @@ def leaders(c,t):
                 if prev and prev[0]: g['h'+str(hours)]=round((g['players']/prev[0]-1)*100,1)
         return dict(source='Rolimon’s',stamp=stamp,rows=entries)
     rows=c.execute('select place,name,players,id,seen from games where seen between ? and ? order by players desc,id limit 100',(t-1200,t))
-    return dict(source='Lokale Messungen · Teilkatalog',stamp=get(c,'last'),rows=[dict(x) for x in rows])
+    return dict(source='Lokale Messungen · Teilkatalog',stamp=get(c,'last'),rows=[dict(x) for x in rows if not excluded(x['id'],x['place'])])
 
 NOISE=set('you are all from this with into out per has have win get play can but one only every more day days part plus now real simulator2 xmas limited code codes christmas halloween winter release soon early access test testing beta version just dont your our and its will than like that them they their when what who how where not available big huge best next join first summer easter special server servers map maps multi private public'.split())
 # Trend labels are separate from the Fortnite title-matching vocabulary.
@@ -550,7 +565,7 @@ def terms(name):
     for w in set(tokens(name))-NOISE-GENERIC:
         if len(w)>=3 and w.isalpha(): yield TREND_FORMS.get(w,w)
 
-def trend_data(c,t,term=None):
+def trend_data(c,t,term=None,input_rows=None):
     # Compare identical places within the same feed. Never count a place twice.
     stamp=get(c,'rolTime',0)
     recent=0<=t-stamp<=1200
@@ -561,7 +576,7 @@ def trend_data(c,t,term=None):
     query="""select g.id,g.place,coalesce(g.name,r.name),g.players,g.seen,r.n from games g left join rol r using(place)
         union all select null,r.place,r.name,null,null,r.n from rol r where not exists(select 1 from games g where g.place=r.place)"""
     for key,place,name,n,seen,rn in c.execute(query):
-        if not name or not place: continue
+        if not name or not place or excluded(key,place): continue
         tags=set(terms(name))
         if term and term not in tags: continue
         before=None
@@ -571,6 +586,7 @@ def trend_data(c,t,term=None):
             row=c.execute('select n from points where id=? and t between ? and ? order by abs(t-?) limit 1',(key,seen-4080,seen-3120,seen-3600)).fetchone()
             if row: before=row[0]
         else: n=None
+        if input_rows is not None:input_rows.append(dict(id=key,place=place,words=sorted(tags),players=n,before=before))
         if term:
             members.append(dict(id=key,place=place,name=name,players=n,seen=seen))
             continue
@@ -642,6 +658,7 @@ def scan(c,t):
     if t<max(get(c,'searchDue',0),get(c,'pause',0)): return
     known={k for k, in c.execute('select id from games union select id from candidates')}
     known.update(json.loads(get(c,'pending','[]')))
+    known.update(EXCLUDED_IDS)
     if len(known)>0 and c.execute('select count(*) from candidates').fetchone()[0]>=2100:
         put(c,'searchDue',t+300)
         put(c,'discovery','Warteschlange voll')
@@ -650,6 +667,7 @@ def scan(c,t):
     put(c,'searchDue',t+300)
     c.commit()
     fresh,cursor,warning=api.explore(get(c,'cursor',0),known)
+    fresh=[k for k in fresh if not excluded(k)]
     if t>=get(c,'newDue',0):
         try:
             new=[k for k in api.new_titles() if k not in known]

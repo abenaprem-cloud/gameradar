@@ -58,13 +58,17 @@ def galleries(keys,count=10,defaults=False):
 
 def game_videos(key):
     """Approved YouTube preview videos attached by the experience creator."""
-    data=api.fetch('https://games.roblox.com/v2/games/'+str(int(key))+'/media')
+    data=api.fetch('https://games.roblox.com/v2/games/'+str(int(key))+'/media?fetchAllExperienceRelatedMedia=true')
     if not isinstance(data.get('data'),list): raise ValueError('Keine Medienantwort')
     result=[]
     for item in data['data']:
+        if item.get('approved') is not True:continue
         h=item.get('videoHash') or ''
-        if item.get('approved') is True and item.get('assetType')=='YouTubeVideo' and re.fullmatch(r'[A-Za-z0-9_-]{11}',h) and not any(x['id']==h for x in result):
-            result.append(dict(id=h,title=str(item.get('videoTitle') or 'Roblox-Trailer')[:300]))
+        native=str(item.get('videoId') or '')
+        if item.get('assetType')=='YouTubeVideo' and re.fullmatch(r'[A-Za-z0-9_-]{11}',h) and not any(x['id']==h for x in result):
+            result.append(dict(id=h,kind='youtube',title=str(item.get('videoTitle') or 'Roblox-Trailer')[:300]))
+        elif item.get('assetType')=='GamePreviewVideo' and re.fullmatch(r'[0-9]{1,20}',native) and not any(x['id']==native for x in result):
+            result.append(dict(id=native,kind='roblox',title=str(item.get('videoTitle') or 'Roblox-Gameplay-Video')[:300]))
     return result
 
 def default_previews(keys):
