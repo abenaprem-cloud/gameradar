@@ -2,18 +2,18 @@
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#101619">
 <title>GameRadar · Trendmonitor</title><link rel="stylesheet" href="./ui.css"><script defer src="./cloud.js"></script><script defer src="./ui.js"></script></head><body>
 <header><strong><svg viewBox="0 0 36 36" width="36" height="36" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="18" cy="18" r="15" opacity=".22"/><path d="M32.6 14.6A15 15 0 1 1 21.3 3.4M25.6 17A7.8 7.8 0 1 1 18 10.2"/><path d="M18 18 30 6"/><circle cx="18" cy="18" r="2" fill="currentColor"/></svg>Game<span>Radar</span></strong>
-<nav><button class="on" data-icon="grid">Radar</button><button data-icon="star">Watchlist <small id="stars"></small></button></nav>
-<div class="space"></div><button id="globalFind" data-icon="search">Roblox durchsuchen <kbd>/</kbd></button><span class="private" data-icon="signal">Cloud · öffentlich</span><button id="settings" hidden data-icon="bell">Discord</button></header>
-<aside><div id="tabs">
+<nav><button class="on" data-icon="grid">Entdecken</button><button data-icon="star">Watchlist <small id="stars"></small></button></nav>
+<div class="space"></div><button id="globalFind" data-icon="search">Roblox durchsuchen <kbd>/</kbd></button><span class="private" id="headerStats" data-icon="signal">Verbinde …</span><button id="analysisOpen" data-icon="layers">Analyse</button><button id="menuToggle" aria-expanded="false" aria-controls="extraNav" aria-label="Weitere Bereiche">☰</button><button id="settings" hidden data-icon="bell">Discord</button></header>
+<aside id="extraNav" hidden><div id="tabs">
 <div class="caption">ÜBERBLICK</div>
-<button class="on" data-tab="0" data-icon="radar">Übersicht</button>
+<button class="on" data-tab="0" data-icon="radar">Startseite</button>
 <button data-tab="3" data-icon="spark">New Releases</button>
 <button data-tab="10" data-icon="trend">Trends</button>
 <button data-tab="11" data-icon="gem">Top 100</button>
 <div class="caption">WACHSTUM</div>
 <button data-tab="8" data-icon="fire">Explosionen</button>
 <button data-tab="1" data-icon="trend">Starkes Wachstum</button>
-<button data-tab="4" data-icon="bolt">Frühstarter</button>
+<button data-tab="13" data-icon="bolt">Frühwarnsystem unter 3.000</button><button data-tab="4" data-icon="bolt">Frühstarter</button>
 <button data-tab="5" data-icon="trend">Aufsteiger</button>
 <button data-tab="6" data-icon="refresh">Comebacks</button>
 <div class="caption">MARKTCHECK</div>
@@ -23,8 +23,8 @@
 <div class="caption">KATALOGE</div>
 <button id="catalog" data-icon="box">Roblox-Spiele</button><button id="arrivals" data-icon="island">Fortnite-Inseln</button>
 <div class="space"></div><div class="sidefoot"><button id="rules" hidden data-icon="tune">Schwellenwerte</button><button id="info" data-icon="info">Daten &amp; Score</button></div></aside>
-<main><div class="line heading"><div><h1>Entdecken</h1><div class="label">Roblox-Trends für deine nächste Fortnite-Insel</div></div><div class="space"></div><button id="visualToggle" aria-pressed="true" data-icon="grid">Tabellenansicht</button><button id="sync" data-icon="refresh">Aktualisieren</button><button class="primary" id="add" data-icon="plus">Spiel verfolgen</button></div>
-<section id="cards"></section>
+<main><div class="line heading"><div><h1>Entdecken</h1><div class="label">Haupt-Radar ab 3.000 Spielern</div></div><div class="space"></div><button id="visualToggle" aria-pressed="true" data-icon="grid">Tabellenansicht</button><button id="sync" data-icon="refresh">Aktualisieren</button><button class="primary" id="add" data-icon="plus">Spiel verfolgen</button></div>
+<section id="cards" hidden></section>
 <div class="line status"><i></i><span id="health">Verbinde …</span><div class="space"></div><button id="sources" data-icon="signal" aria-expanded="false">Datenstatus</button></div>
 <div id="details" hidden><div id="coverage"></div><div id="fnTime"></div><div id="directoryStats"></div><div id="trackerGrid"></div></div>
 <section id="discovery" hidden aria-label="Visuelle Trendübersicht"></section>
@@ -35,7 +35,7 @@
 <select id="releaseWindow" aria-label="Zeitraum"><option value="1">Letzte Stunde</option><option value="6">Letzte 6 Stunden</option><option value="24" selected>Letzte 24 Stunden</option><option value="168">Letzte 7 Tage</option><option id="createdDays" value="720">Letzte 30 Tage</option></select>
 <input type="search" id="releaseSearch" placeholder="Spiel suchen …" aria-label="Spiel suchen">
 <select id="releaseGenre" aria-label="Genre"><option value="">Alle Genres</option></select>
-<input id="releaseMin" type="number" min="0" placeholder="Spieler ab" aria-label="Spieler ab">
+<input id="releaseMin" type="number" min="0" value="3000" placeholder="Spieler ab" aria-label="Spieler ab">
 <input id="releaseMax" type="number" min="0" placeholder="Spieler bis" aria-label="Spieler bis">
 <button id="clearRelease">Zurücksetzen</button></div>
 <p id="releaseHint"></p>

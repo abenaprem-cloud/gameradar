@@ -201,23 +201,53 @@ def update_signals(c,key,t,n,conf):
     if early or burst:
         c.execute('replace into priority values(?,?)',(key,t+25*3600))
 
+TRACK_MIN=3000
+
+def major_candidates(c):
+    # Rolimon's supplies place IDs; resolve missing 3k+ entries into Universe IDs
+    # within a small budget, then verify their counts directly against Roblox.
+    deadline=time.monotonic()+18
+    found=[]
+    for place, in c.execute("""select r.place from rol r
+        where r.n>=? and not exists(select 1 from games g where g.place=r.place)
+        order by r.n desc limit 25""",(TRACK_MIN,)):
+        if time.monotonic()>deadline: break
+        try:
+            k=api.game_id('https://www.roblox.com/games/'+str(place))
+            if k not in found: found.append(k)
+        except api.HTTPError as error:
+            if error.code==429:break
+        except (OSError,ValueError,KeyError):pass
+        time.sleep(.35)
+    return found
+
 def plan(c,start,charts,fresh):
-    # Every watch, then confirmed signals, charts, promising cohorts and oldest sampling.
-    cfg=rules(c)
+    # Main cadence: all known 3k+ games first, then promising smaller games,
+    # fresh discoveries and a slower catalogue rotation. Never delete records.
     watched=[x[0] for x in c.execute('select id from games where watch=1')]
+    major=[x[0] for x in c.execute('select id from games where players>=? order by seen asc,players desc',(TRACK_MIN,))]
     fast=[x[0] for x in c.execute('select id from priority where until>? order by until desc',(start,))]
-    small=[x[0] for x in c.execute("""select id from games where players between ? and ?
-        order by (first>?) desc,(created>?) desc,seen desc,id limit 3200""",(cfg['low'],cfg['high'],start-5400,start-cfg['days']*86400))]
-    recent=[x[0] for x in c.execute('select id from games where charted>? order by charted desc limit 700',(start-86400,))]
-    # Give a subset of small games from the last scan a second measurement.
-    trial=[x[0] for x in c.execute('''select id from games where players between ? and ?
-             and seen between ? and ? order by first desc,seen desc,id limit 850''',(cfg['low'],cfg['high'],start-1150,start-620))]
-    core=list(dict.fromkeys(watched+fast+charts+trial+small+recent))[:max(3100,len(watched))]
-    selected=dict.fromkeys(core+fresh[:1100])
-    for key, in c.execute('select id from games order by seen asc,id limit 5500'):
-        if len(selected)>=max(5000,len(watched)): break
+    cfg=rules(c)
+    early=[x[0] for x in c.execute("""select id from games where players between 100 and ?
+        and ((created>? and players>=100) or (first>? and players>=300))
+        order by seen asc,players desc limit 700""",(TRACK_MIN-1,start-30*86400,start-86400))]
+    # Charts can reveal previously unknown games; don't poll known small, flat titles every round.
+    chart_ready=[]
+    for key in charts:
+        row=c.execute('select players,seen from games where id=?',(key,)).fetchone()
+        if row is None or row['players']>=TRACK_MIN or row['seen']<start-3600:
+            chart_ready.append(key)
+    selected=dict.fromkeys(watched+major+fast+chart_ready+early)
+    # The core is always first within the runner's API/time budget.
+    selected=dict.fromkeys(list(selected)[:max(3800,len(watched)+len(major))])
+    for key in fresh[:800]:
+        if len(selected)>=5000:break
+        selected[key]=True
+    for key, in c.execute('select id from games where seen<? order by seen asc,id limit 300',(start-6*3600,)):
+        if len(selected)>=5000:break
         selected[key]=True
     return list(selected)
+
 
 _matches={}
 def cached_match(name,catalog,genre):
@@ -325,8 +355,8 @@ def cycle(manual=False):
             try: ids=api.discover()
             except Exception as e: errors.append('Charts · '+api.reason(e)); ids=[]
             # Extra chart sources only supply candidates. Roblox validates the counts.
-            leaders=[x[0] for x in c.execute('select g.id from rol r join games g using(place) order by r.n desc limit 150')]
-            ids=list(dict.fromkeys(leaders+json.loads(get(c,'risingIDs','[]'))+ids))
+            leaders=[x[0] for x in c.execute('select g.id from rol r join games g using(place) where r.n>=3000 order by r.n desc limit 2000')]
+            ids=list(dict.fromkeys(leaders+major_candidates(c)+json.loads(get(c,'risingIDs','[]'))+ids))
             chart=set(ids)
             known={x[0] for x in c.execute('select id from games')}
             backlog=[k for k in json.loads(get(c,'pending','[]')) if k not in known and k not in chart]

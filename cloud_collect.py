@@ -80,16 +80,18 @@ def export():
         # Prioritize the actual discovery shelves, so image choices match the dashboard.
         current=[g for g in s['rows'] if g.get('players') is not None]
         fresh=[g for g in current if not g.get('stale')]
+        major=[g for g in fresh if g['players']>=r.TRACK_MIN]
+        known=[g for g in current if g['players']>=r.TRACK_MIN]
         def ranked(rows,key):
             return sorted(rows,key=lambda g:(g.get(key) if g.get(key) is not None else -1,g.get('players') or 0),reverse=True)[:20]
         shelves=[
-            ranked([g for g in fresh if (g.get('h1') or 0)>0],'score'),
-            ranked([g for g in current if (g.get('first') or 0)>=t-86400],'first'),
-            ranked([g for g in fresh if g.get('burst')],'jump'),
-            ranked([g for g in fresh if (g.get('h1') or 0)>0],'h1'),
-            ranked([g for g in fresh if 50<=g['players']<=1000],'h1'),
-            ranked(fresh,'score'),
-            ranked(current,'players'),
+            ranked([g for g in major if (g.get('h1') or 0)>0],'score'),
+            ranked([g for g in known if (g.get('first') or 0)>=t-86400],'first'),
+            ranked([g for g in major if g.get('burst')],'jump'),
+            ranked([g for g in major if (g.get('h1') or 0)>0],'h1'),
+            ranked([g for g in fresh if g['players']<r.TRACK_MIN and (g.get('signal') or g.get('burst') or (g.get('h1') or 0)>=15)],'gain'),
+            ranked(major,'score'),
+            ranked(known,'players'),
         ]
         preview_keys=list(dict.fromkeys(g['id'] for shelf in shelves for g in shelf))[:140]
         keys=list(dict.fromkeys(preview_keys+[g['id'] for g in ranked(current,'score')]+[g['id'] for g in current]))[:250]
