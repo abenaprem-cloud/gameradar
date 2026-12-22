@@ -1,0 +1,15 @@
+# GameRadar – GitHub Pages
+
+Diese Cloud-Version sammelt öffentliche Spieldaten per GitHub Actions und veröffentlicht die statische Oberfläche als GitHub-Pages-Site. Der PC kann ausgeschaltet bleiben.
+
+## Einrichtung im eigenen GitHub-Konto
+
+1. Neues öffentliches Repository (z. B. `gameradar`) erstellen. Öffentlich bedeutet, dass auch der Quellcode und die veröffentlichten Daten zugänglich sind.
+2. Den Inhalt dieses Ordners einschließlich `.github/workflows/pages.yml` auf den Branch `main` hochladen. **Keine bestehende lokale Datenbank, Discord-Webhooks oder andere privaten Daten hochladen.**
+3. Unter Settings → Pages → Build and deployment → Source `GitHub Actions` wählen.
+4. Unter Actions den Workflow „GameRadar – sammeln und veröffentlichen“ öffnen und `Run workflow` auslösen. Nach erfolgreicher Ausführung zeigt GitHub die echte Pages-URL an.
+5. Der Workflow ist für Minute 7, 22, 37 und 52 jeder Stunde vorgesehen. GitHub kann Läufe verzögern oder auslassen. Der erste Lauf baut einen neuen Katalog auf, deshalb sind keine historischen Daten vorhanden.
+
+Die geplanten Läufe nutzen die bestehende Datenquellen- und Prioritätslogik mit einem Zeitbudget. Der Zustand wird im Actions-Cache gespeichert (kann verfallen oder verdrängt werden). Der Browser erhält nur statische JSON-Dateien, die private Watchlist bleibt lokal im Browser. Das Auslesen weiterer Spiele auf Knopfdruck, Discord-Webhooks, Änderung der serverseitigen Schwellen und einzelne Fortnite-Insel-Tageswerte erfordern ein separates Backend und sind hier noch nicht verfügbar. Spiele mit null Spielern und unbekannter Spielerzahl bleiben unterscheidbar. Aktuelle Messwerte tragen ihre tatsächlichen Zeitstempel. Ein Test mit synthetischen Daten hat Export, Suche, Watchlist, Releases und Historiendaten verifiziert. Ein echter GitHub-Actions-Lauf mit Live-Daten ist noch nicht geprüft.
+
+Achte auf die kostenlosen GitHub-Limits. Bei dauerhaft hohem Datenvolumen oder einer privaten Website kann ein eigener Server sinnvoll werden.
