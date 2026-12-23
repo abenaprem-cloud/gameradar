@@ -17,7 +17,7 @@ const radarFetch=(()=>{
   if(!datasets.has(name))datasets.set(name,fetch(new URL('data/'+name+'.json',document.baseURI),{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Daten nicht verfügbar');return r.json()}).catch(e=>{datasets.delete(name);throw e}));
   return datasets.get(name);
  }
- function mark(g){return {...g,watch:g.id!=null&&saved.has(String(g.id))?1:0,stale:g.seen==null||Date.now()/1000-g.seen>1200};}
+ function mark(g){return {...g,watch:g.id!=null&&saved.has(String(g.id))?1:0,stale:g.seen==null||Date.now()/1000-g.seen>2700};}
  const persist=()=>localStorage.setItem(storeKey,JSON.stringify([...saved]));
  const search=(rows,q)=>{q=String(q||'').trim().toLowerCase();let id=q.match(/(?:\/games\/|\/g\/)(\d+)/)?.[1]||q;return rows.filter(g=>String(g.id)===id||String(g.place)===id||g.name.toLowerCase().includes(q)).sort((a,b)=>(b.name.toLowerCase()===q)-(a.name.toLowerCase()===q)||(b.players??-1)-(a.players??-1));};
  async function catalog(){return allowed(await file('catalog'));}
@@ -63,7 +63,7 @@ const radarFetch=(()=>{
   const media=route.match(/^\/media\/(\d+)$/);if(media){if(excluded.has(media[1]))return result({},false);const shard=await file('media/'+(Number(media[1])%32));return result(shard[media[1]]||{description:null,images:[],videos:[]});}
   const match=route.match(/^\/game\/(\d+)$/);if(match){if(excluded.has(match[1]))return result(null,false);const g=detail(match[1],await catalog());return result(g,!!g);}
   const hist=route.match(/^\/history\/(\d+)\/(\d+)$/);if(hist){if(excluded.has(hist[1]))return result([],false);const shard=await file('history/'+(Number(hist[1])%64));return result((shard[hist[1]]||[]).filter(x=>x[0]>=Date.now()/1000-Number(hist[2])*3600));}
-  if(route.startsWith('/island/'))return result({message:'Insel-Tageswerte im statischen Hosting nicht verfügbar.'});
+  if(route.startsWith('/island/')){const code=route.slice(8);const all=await file('island_metrics');return result(all[code]||{message:'Inselwerte werden schrittweise abgefragt.'});}
   return result({error:'Unbekannter Datenabruf'},false);
  };
 })();

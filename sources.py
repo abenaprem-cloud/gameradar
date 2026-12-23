@@ -45,6 +45,26 @@ def game_id(value):
     return int(fetch('https://apis.roblox.com/universes/v1/places/'+m[1]+'/universe')['universeId'])
 
 EPIC='https://api.fortnite.com/ecosystem/v1/islands'
+def catalog_page(url=None):
+    """One official paginated island-list response. Never guess a missing next page."""
+    url=url or EPIC+'?size=1000'
+    if urlsplit(url)[:3]!=urlsplit(EPIC)[:3]:raise ValueError('Ungültiger Epic-Paginierungslink')
+    d=fetch(url)
+    if not isinstance(d,dict) or not isinstance(d.get('data'),list):raise ValueError('Ungültige Inselantwort')
+    out={}
+    for item in d['data']:
+        code=item.get('code') or item.get('islandCode')
+        name=item.get('title') or item.get('name')
+        if name and re.fullmatch(r'\d{4}-\d{4}-\d{4}',str(code)):out[code]=name
+    links=d.get('links')
+    if not isinstance(links,dict) or 'next' not in links:raise ValueError('Epic-Paginierung fehlt')
+    nxt=links['next']
+    if isinstance(nxt,dict):nxt=nxt.get('href')
+    if nxt:
+        if nxt.startswith('islands?'):nxt='/ecosystem/v1/'+nxt
+        nxt=urljoin(EPIC,nxt)
+        if urlsplit(nxt)[:3]!=urlsplit(EPIC)[:3] or nxt==url:raise ValueError('Ungültiger Epic-Folgelink')
+    return out,nxt or ''
 def catalog(pages=50):
     url=EPIC+'?size=1000'
     result={}
@@ -98,12 +118,13 @@ def island_day(code):
     days={}
     for metric in ('peakCCU','uniquePlayers','favorites','averageMinutesPerPlayer'):
         values=data.get(metric) or []
-        if isinstance(values,dict): values=values.get('values') or values.get('data') or []
+        if isinstance(values,dict): values=values.get('values') or values.get('data') or values.get('intervals') or []
         for point in values:
             stamp=point.get('timestamp')
             value=point.get('value')
             if type(value) not in (int,float) or value<0 or not stamp: continue
-            when=datetime.fromisoformat(stamp)
+            try:when=datetime.fromisoformat(stamp)
+            except (TypeError,ValueError):continue
             if when.tzinfo: when=when.astimezone(timezone.utc)
             day=when.date().isoformat()
             if day<=today: days.setdefault(day,{})[metric]=round(value,1)

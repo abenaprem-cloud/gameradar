@@ -48,6 +48,7 @@ def init():
         create table if not exists directory(id integer primary key,name text,source text,checked integer default 0);
         create index if not exists directory_checked on directory(checked);
         create table if not exists settings(k text primary key,v);
+        create table if not exists island_metrics(code text primary key,checked integer not null,result text not null);
         create table if not exists game_description(id integer primary key,description text not null);
         create table if not exists game_media(id integer primary key,thumbs text not null default '[]',videos text not null default '[]',thumb_at integer not null default 0,video_at integer not null default 0);''')
 
@@ -285,12 +286,12 @@ def snapshot(c,t):
     bursts={k:json.loads(v) for k,v in c.execute('select id,info from bursts where at>?',(t-86400,))}
     cutoff=min(t-1200,get(c,'runstart',t-86400))
     cutoff=max(cutoff,t-86400)
-    for row in c.execute('select * from games where watch=1 or seen>=? or id in (select id from bursts where at>?) order by seen desc',(cutoff,t-86400)):
+    for row in c.execute('select * from games where watch=1 or players>=3000 or seen>=? or id in (select id from bursts where at>?) order by seen desc',(cutoff,t-86400)):
         g=dict(row)
         if excluded(g['id'],g['place']):continue
         age=(t-g['created'])/86400 if g['created'] and t>=g['created'] else None
         g['age']=int(age) if age!=None else None
-        g['stale']=t-g['seen']>1200
+        g['stale']=t-g['seen']>(2700 if CLOUD_ROUND else 1200)
         g['trend']=[(at,n) for at,n in c.execute('select t,n from points where id=? and t>=? order by t',(g['id'],t-21600))]
         rates=[growth(c,g['id'],g['seen'],g['players'],h) for h in (1,6,24)]
         g.update(zip(('h1','h6','h24'),rates))
@@ -338,6 +339,7 @@ def details_with_pause(c,batch,start):
         try: return retry_details(c,batch,start)
         finally: next_call=time.monotonic()+6.2
 
+CLOUD_ROUND=False
 def retry_details(c,batch,start):
     from email.utils import parsedate_to_datetime
     for attempt in range(3):
@@ -354,12 +356,12 @@ def retry_details(c,batch,start):
             put(c,'pause',resume)
             put(c,'due',max(get(c,'due',0),resume))
             c.commit()
-            if attempt==2 or resume>start+840: raise
+            if CLOUD_ROUND or attempt==2 or resume>start+840: raise
             time.sleep(max(0,resume-now()))
             put(c,'pause',0)
             c.commit()
 
-def cycle(manual=False):
+def cycle(manual=False,skip_recent=0):
     if not lock.acquire(False): return
     try:
         start=now()
@@ -392,6 +394,9 @@ def cycle(manual=False):
             c.commit()
             pending=list(dict.fromkeys(backlog+fresh))
             ids=plan(c,start,ids,pending)
+            if skip_recent:
+                recent_ids={k for k, in c.execute('select id from games where seen>=?',(start-skip_recent,))}
+                ids=[k for k in ids if k not in recent_ids]
             put(c,'pending',json.dumps(pending))
             put(c,'planned',len(ids)); c.commit()
             added=0
@@ -419,7 +424,7 @@ def cycle(manual=False):
                 put(c,'last',now())
                 put(c,'runstart',start)
             put(c,'added',added)
-            if not total and not errors: errors.append('Keine Messwerte')
+            if not total and not errors and not skip_recent: errors.append('Keine Messwerte')
             put(c,'count',total); put(c,'error',' / '.join(errors)); c.commit()
             send_milestones(c,now())
             alert(c,now())
@@ -518,7 +523,7 @@ def feed_scheduler():
 
 def leaders(c,t):
     stamp=get(c,'rolTime',0)
-    if stamp and 0<=t-stamp<=1200:
+    if stamp and 0<=t-stamp<=(2700 if CLOUD_ROUND else 1200):
         rows=c.execute('select r.place,r.name,r.n players,g.id from rol r left join games g using(place) order by r.n desc,r.place limit 100')
         entries=[dict(x) for x in rows if not excluded(x['id'],x['place'])]
         for g in entries:
@@ -528,7 +533,7 @@ def leaders(c,t):
                                (g['place'],target-480,target+480,target)).fetchone()
                 if prev and prev[0]: g['h'+str(hours)]=round((g['players']/prev[0]-1)*100,1)
         return dict(source='Rolimon’s',stamp=stamp,rows=entries)
-    rows=c.execute('select place,name,players,id,seen from games where seen between ? and ? order by players desc,id limit 100',(t-1200,t))
+    rows=c.execute('select place,name,players,id,seen from games where seen between ? and ? order by players desc,id limit 100',(t-(2700 if CLOUD_ROUND else 1200),t))
     return dict(source='Lokale Messungen · Teilkatalog',stamp=get(c,'last'),rows=[dict(x) for x in rows if not excluded(x['id'],x['place'])])
 
 NOISE=set('you are all from this with into out per has have win get play can but one only every more day days part plus now real simulator2 xmas limited code codes christmas halloween winter release soon early access test testing beta version just dont your our and its will than like that them they their when what who how where not available big huge best next join first summer easter special server servers map maps multi private public'.split())
@@ -568,7 +573,7 @@ def terms(name):
 def trend_data(c,t,term=None,input_rows=None):
     # Compare identical places within the same feed. Never count a place twice.
     stamp=get(c,'rolTime',0)
-    recent=0<=t-stamp<=1200
+    recent=0<=t-stamp<=(2700 if CLOUD_ROUND else 1200)
     base={}
     if recent:
         base=dict(c.execute('select place,n from rol_history where t between ? and ? order by abs(t-?) desc',(stamp-4080,stamp-3120,stamp-3600)))
@@ -582,7 +587,7 @@ def trend_data(c,t,term=None,input_rows=None):
         before=None
         if recent and rn is not None:
             n,seen,before=rn,stamp,base.get(place)
-        elif seen and 0<=t-seen<=1200:
+        elif seen and 0<=t-seen<=(2700 if CLOUD_ROUND else 1200):
             row=c.execute('select n from points where id=? and t between ? and ? order by abs(t-?) limit 1',(key,seen-4080,seen-3120,seen-3600)).fetchone()
             if row: before=row[0]
         else: n=None
@@ -634,7 +639,7 @@ def releases(c,t,params):
         src=c.execute('select source from provenance where id=?',(g['id'],)).fetchone()
         g['source']=src[0] if src else 'Roblox'
         g['delta']=g['players']-base[0] if base and g['seen']>g['first'] else None
-        g['stale']=t-g['seen']>1200
+        g['stale']=t-g['seen']>(2700 if CLOUD_ROUND else 1200)
         g['hits'],g['matches'],g['related'],recent=cached_match(g['name'],catalog,g['genre'])
         g['newFN']=[k for k in recent if catalog[2][k]>t-86400]
         rows.append(g)

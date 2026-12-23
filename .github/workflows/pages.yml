@@ -2,7 +2,7 @@ name: GameRadar – sammeln und veröffentlichen
 on:
   workflow_dispatch:
   schedule:
-    - cron: '7,22,37,52 * * * *'
+    - cron: '12,42 * * * *'
   push:
     branches: [main]
 permissions:
@@ -27,7 +27,7 @@ jobs:
           key: gameradar-db-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             gameradar-db-v1-
-      - run: python cloud_collect.py
+      - run: python -u cloud_collect.py
       - uses: actions/cache/save@v4
         if: always() && hashFiles('data/radar.sqlite') != ''
         with:

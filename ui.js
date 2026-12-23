@@ -80,9 +80,9 @@ function spark(g,scope='s'){
  const x=t=>+(3+98*(t-pts[0][0])/span).toFixed(1),y=n=>min===max?16:+(29-25*(n-min)/(max-min)).toFixed(1)
  const hue=g.stale||v.at(-1)===v[0]?'#8991aa':v.at(-1)>v[0]?'#41dfaa':'#ff7186'
  const groups=[]
- pts.forEach(([t,n],i)=>{if(!i||t-pts[i-1][0]>1250)groups.push([]);groups.at(-1).push([x(t),y(n)])})
+ pts.forEach(([t,n],i)=>{if(!i||t-pts[i-1][0]>2700)groups.push([]);groups.at(-1).push([x(t),y(n)])})
  const uid=scope+g.id
- return '<svg class="spark" viewBox="0 0 104 34" style="color:'+hue+'" aria-label="Spielerverlauf"><title>'+fmt(v[0])+' → '+fmt(v.at(-1))+' Spieler · '+date(pts[0][0])+' – '+date(last)+'</title><defs><linearGradient id="'+uid+'" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".24"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>'+groups.map(a=>a.length===1?'<circle cx="'+a[0][0]+'" cy="'+a[0][1]+'" r="1.7" fill="currentColor"/>':'<path d="M'+a.join('L')+'V34H'+a[0][0]+'Z" fill="url(#'+uid+')"/><path d="M'+a.join('L')+'" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>').join('')+'<circle cx="101" cy="'+y(v.at(-1))+'" r="2.3" fill="currentColor"/></svg>'
+ return '<svg class="spark" viewBox="0 0 104 34" style="color:'+hue+'" aria-label="Spielerverlauf"><title>'+fmt(v[0])+' → '+fmt(v.at(-1))+' Spieler · '+date(pts[0][0])+' – '+date(last)+'</title><defs><linearGradient id="'+uid+'" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".24"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>'+groups.slice(1).map((a,i)=>'<path d="M'+groups[i].at(-1).join(',')+'L'+a[0].join(',')+'" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 3" opacity=".6"/>').join('')+groups.map(a=>a.length===1?'<circle cx="'+a[0][0]+'" cy="'+a[0][1]+'" r="1.7" fill="currentColor"/>':'<path d="M'+a.join('L')+'V34H'+a[0][0]+'Z" fill="url(#'+uid+')"/><path d="M'+a.join('L')+'" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>').join('')+'<circle cx="101" cy="'+y(v.at(-1))+'" r="2.3" fill="currentColor"/></svg>'
 }
 function scoreBar(n){
  if(n==null)return '<span class="muted" title="Noch kein Vergleichswert">—</span>'
@@ -124,13 +124,14 @@ async function post(path,d={}){
 }
 async function load(){
  try{
- let r=await radarFetch('/state');data=await r.json()
+ const previous=data?.exportedAt;let r=await radarFetch('/state');data=await r.json()
  cfg={...defaults,...data.rules}
  const a=data.rows.filter(g=>!g.stale&&g.players>=TRACK_MIN),count=f=>a.length?a.filter(f).length:null
  el('coverage').textContent=fmt(data.library)+' Spiele gespeichert · '+fmt(data.count)+' zuletzt gemessen · '+fmt(data.added)+' neu im letzten Lauf'+(data.discovery?' · Suche pausiert · '+data.discovery:'')
+ if(data.majorPlanned!=null)el('coverage').textContent+=' · Haupt-Radar: '+fmt(data.majorMeasured)+' / '+fmt(data.majorPlanned)+' gemessen'+(data.majorError?' · '+data.majorError:'')
  el('coverage').textContent+=' · Stichwortsuche '+(data.searchDue>Date.now()/1000?'ab '+date(data.searchDue):'beim nächsten Lauf')
  el('coverage').textContent+=' · Rolimon’s '+date(data.rolTime)+' · '+fmt(data.extra)+' zusätzliche Titel '+(data.rolError||'')+' · RoTerminal '+date(data.rtTime)+' '+(data.rtError||'')
- el('fnTime').textContent=fmt(data.fnNew)+' neu in 24 h · '+(data.fnBusy?'Abgleich läuft …':'Geprüft '+date(data.fnQuick||data.epic)+' · Nächste Prüfung '+date(data.fnNext))+(data.fnQuickError?' · '+data.fnQuickError:'')
+ el('fnTime').textContent='Fortnite · '+fmt(data.islands)+' Inseln · '+fmt(data.fnNew)+' neu in 24 h · zuletzt geprüft '+date(data.fnQuick||data.epic)+' · '+(data.fnFullPending?'Vollscan läuft ('+fmt(data.fnPages)+' Seiten)':data.fnFullVerified?'Vollscan abgeschlossen '+date(data.epic):'Vollscan noch nicht bestätigt')+(data.fnerror||data.fnQuickError?' · '+(data.fnerror||data.fnQuickError):'')
  el('directoryStats').textContent=fmt(data.directoryCount)+' IDs aus Verzeichnissen · '+fmt(data.indexOnly)+' ohne direkte Roblox-Messung · '+fmt(data.ownerCount)+' bearbeitete Profile und Gruppen '+(data.directoryError||'')
  const sources=Object.entries(data.trackers||{})
  el('trackerGrid').innerHTML=sources.map(([name,v])=>'<div><b>'+esc(name)+'</b><small>'+date(v.at)+' · '+(v.error?esc(v.error):fmt(v.count)+' IDs · '+fmt(v.added)+' zur Prüfung')+'</small></div>').join('')
@@ -155,6 +156,11 @@ async function load(){
  const genre=el('genre'),old=genre.value||saved.genre||''
  genre.innerHTML='<option value="">Alle</option>'+[...new Set(data.rows.map(g=>g.genre))].sort().map(x=>'<option>'+esc(x)+'</option>').join('')
  genre.value=old;render()
+ if(previous&&previous!==data.exportedAt&&el('modal').open&&el('modal').classList.contains('game-detail')){
+  const id=Number(el('modal').dataset.gameId),g=data.rows.find(x=>x.id===id),b=$('#ranges button.on')
+  if(g){$('.history-number').textContent=fmt(g.players);$('.history-head small').textContent='Aktive Spieler · '+date(g.seen)}
+  if(b)chart(id,b)
+ }
  }catch(e){el('health').textContent='Cloud-Daten noch nicht verfügbar · bitte später erneut versuchen';el('health').parentNode.classList.remove('ok');if(!data){el('discovery').hidden=false;el('discovery').innerHTML='<div class="feature-empty"><h2>Daten werden geladen</h2><p>Die Verbindung zu GameRadar ist noch nicht verfügbar. Die Seite versucht es automatisch erneut.</p></div>'}console.error(e)}
 }
 function ageTab(i){return i>=4&&i<=6}
@@ -294,7 +300,7 @@ $('#regular tbody').onclick=e=>{
 function showGame(g){
  const id=g.id
  modal('<div class="game focus">'+avatar(g)+'<div><small>'+esc(g.genre)+'</small><h2>'+esc(g.name)+'</h2></div></div><div id="gameMedia" class="game-detail-media" aria-live="polite"><p>Beschreibung und Medien werden geladen …</p></div>'+(g.signal?'<p class="pulse">'+(tabs[ageGroup(g)]||'Wachstum · Alter unbekannt')+' · '+fmt(g.signal.base)+' → '+fmt(g.players)+' Spieler · +'+fmt(g.signal.pct)+' % in ca. '+g.signal.minutes+' Min.</p>':'')+(g.burst?'<p class="fire">Explosion · '+burstLabel(g.burst)+' in '+fmt(g.burst.elapsed)+' Min. · '+date(g.burst.at)+'</p>':'')+'<section class="history-panel"><div class="history-head"><div><h3>Spielerverlauf</h3><div class="history-number">'+fmt(g.players)+'</div><small>Aktive Spieler · '+date(g.seen)+'</small></div><div id="ranges">'+[6,24,168,720].map(h=>'<button data-h="'+h+'">'+(h>24?h/24+' T':h+' h')+'</button>').join('')+'</div></div><div class="history-chart"><canvas aria-label="Interaktiver Spielerverlauf"></canvas><div id="chartEmpty" hidden></div></div><div class="history-foot"><span id="tip">Lade Messwerte …</span><span id="chartChange"></span></div></section><p>Erstellt '+date(g.created)+' · Entdeckt '+date(g.first)+'</p><h3>Fortnite · '+fmt(g.hits)+' Titeltreffer</h3>'+islands(g)+'<p><a target="_blank" rel="noreferrer" href="https://www.roblox.com/games/'+g.place+'">Auf Roblox öffnen ↗</a></p><button id="analysisCopy" data-copy-game="'+id+'">Analyse-Prompt kopieren</button> <button class="exclude-action" id="excludeDetail">'+icon('ban')+' Nicht relevant</button>')
- el('modal').classList.add('game-detail');loadGameMedia(g,el('gameMedia'))
+ el('modal').dataset.gameId=id;el('modal').classList.add('game-detail');loadGameMedia(g,el('gameMedia'))
  el('analysisCopy').onclick=()=>copyBrief(g);el('excludeDetail').onclick=()=>excludeGame(g)
  paintCovers();loadIslands(g,el('islandList'))
  all('#ranges button').forEach(b=>b.onclick=()=>chart(id,b));el('ranges').children[1].click()
@@ -355,7 +361,9 @@ async function chart(id,b){
  const vals=pts.map(p=>p[1]),min=Math.min(...vals),max=Math.max(...vals),pad=Math.max(1,(max-min)*.12,max*.015)
  const lo=Math.max(0,min-pad),hi=max+pad,first=pts[0][0],last=pts.at(-1)[0],span=Math.max(900,last-first),t0=last-span
  const diff=vals.at(-1)-vals[0];change.className=diff>0?'up':diff<0?'down':'muted';change.textContent=pts.length>1?(diff>0?'+':'')+fmt(diff)+' Spieler im Zeitraum':'1 Messpunkt'
- const time=t=>new Date(t*1000).toLocaleString('de-DE',hours<=24?{hour:'2-digit',minute:'2-digit'}:{day:'2-digit',month:'2-digit'})
+ const time=t=>new Date(t*1000).toLocaleString('de-DE',span<12*3600?{hour:'2-digit',minute:'2-digit'}:span<48*3600?{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}:{day:'2-digit',month:'2-digit'})
+ const hasGap=(a,b)=>b[0]-a[0]>(hours>168&&a[0]<last-7*86400?5400:2700)
+ const gaps=pts.slice(1).filter((p,i)=>hasGap(pts[i],p)).length
  let dimensions
  function draw(i){
   if(seq!==ticket||!cv.isConnected)return
@@ -363,16 +371,18 @@ async function chart(id,b){
   const x=t=>left+(right-left)*(t-t0)/span,y=n=>bottom-(bottom-top)*(n-lo)/(hi-lo)
   dimensions={x};ctx.clearRect(0,0,w,h);ctx.font='11px Inter, system-ui, sans-serif';ctx.textBaseline='middle'
   for(let j=0;j<=4;j++){const v=lo+(hi-lo)*j/4,Y=y(v);ctx.strokeStyle='#ffffff12';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(left,Y);ctx.lineTo(right,Y);ctx.stroke();ctx.fillStyle='#a1a1aa';ctx.textAlign='left';ctx.fillText(Math.round(v).toLocaleString('de-DE',{notation:v>=10000?'compact':'standard',maximumFractionDigits:1}),right+9,Y)}
-  const groups=[];const gap=hours>168?4500:1250
-  pts.forEach((v,j)=>{if(!j||v[0]-pts[j-1][0]>gap)groups.push([]);groups.at(-1).push(v)})
+  const groups=[]
+  pts.forEach((v,j)=>{if(!j||hasGap(pts[j-1],v))groups.push([]);groups.at(-1).push(v)})
+  ctx.strokeStyle='#a1a1aa88';ctx.lineWidth=1.6;ctx.setLineDash([5,6]);ctx.beginPath()
+  pts.forEach((p,j)=>{if(j&&hasGap(pts[j-1],p)){const a=pts[j-1];ctx.moveTo(x(a[0]),y(a[1]));ctx.lineTo(x(p[0]),y(p[1]))}});ctx.stroke();ctx.setLineDash([])
   const grad=ctx.createLinearGradient(0,top,0,bottom);grad.addColorStop(0,'rgba(215,225,237,.18)');grad.addColorStop(1,'rgba(215,225,237,0)')
   for(const g of groups){const path=()=>{ctx.beginPath();g.forEach(([t,n],j)=>j?ctx.lineTo(x(t),y(n)):ctx.moveTo(x(t),y(n)))}
    if(g.length>1){path();ctx.lineTo(x(g.at(-1)[0]),bottom);ctx.lineTo(x(g[0][0]),bottom);ctx.closePath();ctx.fillStyle=grad;ctx.fill();path();ctx.strokeStyle='#ecedf1';ctx.lineWidth=2;ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke()}
    else{ctx.fillStyle='#ecedf1';ctx.beginPath();ctx.arc(x(g[0][0]),y(g[0][1]),2.8,0,Math.PI*2);ctx.fill()}
   }
-  ctx.fillStyle='#a1a1aa';for(let j=0;j<=4;j++){if(w<350&&j%2)continue;const t=t0+span*j/4;ctx.textAlign=j===0?'left':j===4?'right':'center';ctx.fillText(time(t),x(t),h-10)}
+  ctx.fillStyle='#a1a1aa';for(let j=0;j<=4;j++){if(w<520&&j%2)continue;const t=t0+span*j/4;ctx.textAlign=j===0?'left':j===4?'right':'center';ctx.fillText(time(t),x(t),h-10)}
   const [t,n]=pts[i],X=x(t),Y=y(n);ctx.beginPath();ctx.setLineDash([3,5]);ctx.strokeStyle='#b8bbc57a';ctx.moveTo(X,top);ctx.lineTo(X,bottom);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#f7f7f8';ctx.beginPath();ctx.arc(X,Y,4.5,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#151518';ctx.lineWidth=2;ctx.stroke()
-  tip.textContent=date(t)+' · '+fmt(n)+' Spieler · '+pts.length+' Messpunkte'
+  tip.textContent=date(t)+' · '+fmt(n)+' Spieler · '+pts.length+' Messpunkte'+(gaps?' · '+gaps+' Messlücken (gestrichelt)':'')
  }
  cv.onpointermove=e=>{if(!dimensions)return;const rect=cv.getBoundingClientRect();const X=e.clientX-rect.left;current=pts.reduce((a,p,i)=>Math.abs(dimensions.x(p[0])-X)<Math.abs(dimensions.x(pts[a][0])-X)?i:a,0);draw(current)}
  cv.onpointerleave=()=>{current=pts.length-1;draw(current)}
@@ -524,7 +534,7 @@ async function loadBoard(){
   const v=await res.json()
   if(id!==boardSeq||mode!==tab)return
   if(top){
-   el('boardHint').textContent=v.source+' · Abruf '+date(v.stamp)+' · Nach gleichzeitigen Spielern · alle 15 Min.'+(data.rolError?' · Rolimon’s '+data.rolError:'')
+   el('boardHint').textContent=v.source+' · Abruf '+date(v.stamp)+' · Nach gleichzeitigen Spielern · Soll-Takt 30 Min.'+(data.rolError?' · Rolimon’s '+data.rolError:'')
    el('board').innerHTML=v.rows.length?'<table><thead><tr><th>Platz</th><th>Spiel</th><th>Spieler</th><th>1 h*</th><th>24 h*</th></tr></thead><tbody>'+v.rows.map((g,i)=>{
     const x=data.rows.find(a=>a.id===g.id&&!a.stale)
     return '<tr><td><b class="position">'+(i+1)+'</b></td><td>'+boardLink(g)+'</td><td class="players">'+fmt(g.players)+'</td><td>'+pct(g.h1??x?.h1)+'</td><td>'+pct(g.h24??x?.h24)+'</td></tr>'
@@ -532,7 +542,7 @@ async function loadBoard(){
    paintCovers()
   }else{
    boardRows=v
-   el('boardHint').textContent='Spieler je Titelbegriff · letzte 20 Min. · Ab zwei Spielen im Katalog. Allgemeine Genres sind ausgeblendet. Klicke auf ein Wort, um die Spiele dahinter zu sehen.'
+   el('boardHint').textContent='Spieler je Titelbegriff · letzte 45 Min. · Ab zwei Spielen im Katalog. Allgemeine Genres sind ausgeblendet. Klicke auf ein Wort, um die Spiele dahinter zu sehen.'
    drawWords()
   }
  }catch{if(id===boardSeq){boardRows=[];el('board').innerHTML='';el('boardHint').textContent='Abruf fehlgeschlagen · erneuter Versuch in 15 Sekunden'}}
@@ -672,7 +682,7 @@ function renderDiscovery(){
  paintPreviews()
 }
 function scheduledAfter(stamp){
- const step=900,offset=420
+ const step=1800,offset=720
  return Math.floor((stamp-offset)/step)*step+offset+step
 }
 function updateCountdown(){
@@ -681,7 +691,7 @@ function updateCountdown(){
  const pending=stamp&&scheduledAfter(stamp)<=now
  el('countLabel').textContent=pending?'Nächster Versuch':'Nächster Scan'
  el('countTime').textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0')
- el('countRing').style.setProperty('--progress',Math.max(0,Math.min(1,left/900))*360+'deg')
+ el('countRing').style.setProperty('--progress',Math.max(0,Math.min(1,left/1800))*360+'deg')
  el('headerStats').title=(stamp?'Letzte Veröffentlichung: '+date(stamp)+' · ':'')+'Nächster geplanter Start: '+date(target)+(pending?' · Voriger Scan noch nicht veröffentlicht.':' · GitHub kann Läufe verzögern.')
 }
 
@@ -752,7 +762,7 @@ function islands(g){
 }
 function dayStats(d){
  if(!d.day)return esc(d.message||'Keine Tageswerte verfügbar')
- return '<div class="metrics">'+[['Peak CCU',d.peakCCU],['Ø Min./Spieler',d.averageMinutesPerPlayer],['Favoriten / 1.000 Spieler',d.favRate]].map(([k,v])=>'<div><small>'+k+'</small><b>'+fmt(v)+'</b></div>').join('')+'</div><small>'+esc(d.day.split('-').reverse().join('.'))+' UTC'+(d.partial?' · laufender Tag':'')+'</small>'
+ return '<div class="metrics">'+[['Peak CCU',d.peakCCU],['Ø Min./Spieler',d.averageMinutesPerPlayer],['Favoriten / 1.000 Spieler',d.favRate]].map(([k,v])=>'<div><small>'+k+'</small><b>'+fmt(v)+'</b></div>').join('')+'</div><small>'+esc(d.day.split('-').reverse().join('.'))+' UTC'+(d.partial?' · laufender Tag':'')+(d.checkedAt?' · geprüft '+date(d.checkedAt):'')+'</small>'
 }
 async function loadIslands(g,list){
  if(!list)return
